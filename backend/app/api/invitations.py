@@ -1,7 +1,6 @@
 import re
 from datetime import UTC, datetime, timedelta
 from secrets import token_urlsafe
-from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,7 +16,7 @@ from app.api.schemas import (
     OrganisationView,
     TeamMemberView,
 )
-from app.api.security import DB, CurrentUser, require_trusted_origin
+from app.api.security import DB, CurrentUser, TeamManagement, require_trusted_origin
 from app.models import Membership, Organisation, OrganisationInvitation, User
 from app.services.auth import token_digest
 
@@ -25,22 +24,6 @@ router = APIRouter(tags=["team"])
 trusted_origin = [Depends(require_trusted_origin)]
 org_path = "/organisations/{organisation_id}"
 INVITATION_LIFETIME = timedelta(days=7)
-
-
-def team_management_role(organisation_id: UUID, user: CurrentUser, db: DB) -> str:
-    role = db.scalar(
-        select(Membership.role).where(
-            Membership.organisation_id == organisation_id, Membership.user_id == user.id
-        )
-    )
-    if role is None:
-        raise HTTPException(status_code=404, detail="Organisation was not found.")
-    if role not in {"owner", "manager"}:
-        raise HTTPException(status_code=403, detail="Team management requires an owner or manager.")
-    return role
-
-
-TeamManagement = Annotated[str, Depends(team_management_role)]
 
 
 def pending_invitations(now: datetime):

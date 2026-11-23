@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, teamApi } from './api'
+import { MyAvailability, TeamAvailability } from './Availability'
 import type {
   CreatedInvitation,
   Invitation,
@@ -28,6 +29,9 @@ export function OrganisationDashboard({
   onExpired: () => void
 }) {
   const [showTeam, setShowTeam] = useState(false)
+  const [showAvailability, setShowAvailability] = useState(false)
+  const [showTeamAvailability, setShowTeamAvailability] = useState(false)
+  const canManage = organisation.role !== 'employee'
 
   return (
     <div className="space-y-6">
@@ -56,10 +60,51 @@ export function OrganisationDashboard({
             {showTeam ? 'Hide team' : 'Manage team'}
           </button>
         )}
+        <div className="mt-5 flex flex-wrap gap-4">
+          <button
+            type="button"
+            className={linkClass}
+            aria-expanded={showAvailability}
+            aria-controls="my-availability"
+            onClick={() => setShowAvailability(true)}
+          >
+            My availability
+          </button>
+          {canManage && (
+            <button
+              type="button"
+              className={linkClass}
+              aria-expanded={showTeamAvailability}
+              aria-controls="team-availability"
+              onClick={() => setShowTeamAvailability(!showTeamAvailability)}
+            >
+              Team availability
+            </button>
+          )}
+        </div>
         <p className="mt-5 text-sm text-[#40564c]">
           Rostering is coming in a later milestone.
         </p>
       </section>
+      <div id="my-availability" hidden={!showAvailability}>
+        {showAvailability && (
+          <MyAvailability
+            organisationId={organisation.id}
+            onExpired={onExpired}
+            onClose={() => setShowAvailability(false)}
+          />
+        )}
+      </div>
+      {canManage && (
+        <div id="team-availability" hidden={!showTeamAvailability}>
+          {showTeamAvailability && (
+            <TeamAvailability
+              organisationId={organisation.id}
+              onExpired={onExpired}
+            />
+          )}
+        </div>
+      )}
       <div id="team-management" hidden={!showTeam}>
         {showTeam && (
           <TeamManagement organisation={organisation} onExpired={onExpired} />

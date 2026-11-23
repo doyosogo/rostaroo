@@ -1,11 +1,13 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.models import User
+from app.models import Membership, User
 from app.services.auth import find_session_user
 
 DB = Annotated[Session, Depends(get_db)]
@@ -32,3 +34,19 @@ def current_user(request: Request, db: DB) -> User:
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+def team_management_role(organisation_id: UUID, user: CurrentUser, db: DB) -> str:
+    role = db.scalar(
+        select(Membership.role).where(
+            Membership.organisation_id == organisation_id, Membership.user_id == user.id
+        )
+    )
+    if role is None:
+        raise HTTPException(status_code=404, detail="Organisation was not found.")
+    if role not in {"owner", "manager"}:
+        raise HTTPException(status_code=403, detail="Team management requires an owner or manager.")
+    return role
+
+
+TeamManagement = Annotated[str, Depends(team_management_role)]

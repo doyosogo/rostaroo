@@ -2,11 +2,11 @@
 
 Rostaroo is a workforce management application for Australian hospitality, starting with cafés, restaurants and small businesses in Adelaide, South Australia. Owners and managers will be able to organise their teams and publish weekly rosters. Employees will be able to see upcoming shifts and manage their availability and requests.
 
-## Milestone 03 · Employee invitations and team management
+## Milestone 04 · Weekly availability
 
 Owners can register, create an organisation and manage their team. Owners and managers can see the team directory and issue or revoke invitations within their permissions. Invited employees and managers can sign in with the invited email, accept a one-time code and see their organisation membership. The health endpoint still runs without PostgreSQL.
 
-Weekly rosters, upcoming shifts, availability, leave, shift swaps, staffing checks, payroll, time tracking and staff removal are future work.
+Every organisation member can save a recurring Monday-to-Sunday availability template. Owners and managers can view their team's submitted hours. Weekly rosters, upcoming shifts, leave, shift swaps, staffing checks, payroll, time tracking and staff removal are future work.
 
 ## Stack and layout
 
@@ -30,7 +30,7 @@ rostaroo/
     │   ├── api/             # HTTP routes
     │   ├── core/            # Environment settings
     │   ├── db/              # Database URL and SQLAlchemy base
-    │   ├── models/          # Account, membership and invitation models
+    │   ├── models/          # Account, membership, invitation and availability models
     │   └── services/        # Authentication and token handling
     ├── migrations/          # Alembic environment and schema revisions
     └── tests/               # API tests
@@ -99,7 +99,7 @@ docker compose ps db
 
 The database is published on `127.0.0.1` and stores data in the `postgres_data` named volume. Compose reports health using `pg_isready`. Initialisation variables apply when the volume is first created. Editing them later requires coordinating changes with the database inside the existing volume.
 
-Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading either revision removes the tables and data that revision added.
+Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading a revision removes the tables and data that revision added.
 
 ### Verify the live database from Terminal 2
 
@@ -137,7 +137,7 @@ PY
 )
 ```
 
-`alembic current` checks the database's revision state without applying migrations. Expect revision `0002_invitations (head)` when you run `alembic current` without output redirection.
+`alembic current` checks the database's revision state without applying migrations. Expect revision `0003_availability (head)` when you run `alembic current` without output redirection.
 
 ## Authentication and organisation access
 
@@ -153,7 +153,7 @@ PY
 
 The cookie is host-only, HttpOnly and SameSite=Lax. HTTPS mode adds Secure and uses the `__Host-` prefix. The browser holds the random token and PostgreSQL holds its SHA-256 digest and expiry. The server checks expiry on each authenticated request. A fresh login replaces the presented session, and logout revokes that session immediately for subsequent requests. The frontend uses credentialed fetch and keeps no authentication tokens in local storage. For local testing, use the same host spelling across frontend and backend.
 
-All POST routes require both a browser `Origin` exactly matching the configured allowlist and the `X-Rostaroo-CSRF: 1` header. This header causes a browser to preflight cross-origin calls. CORS only grants credentialed calls from allowed origins. The API checks both headers before mutation, including at login and registration. The header is a marker and contains no credential. TLS and a same-site frontend and API are expected for an HTTPS deployment.
+Mutating routes (POST and PUT) require both a browser `Origin` exactly matching the configured allowlist and the `X-Rostaroo-CSRF: 1` header. This header causes a browser to preflight cross-origin calls. CORS only grants credentialed calls from allowed origins. The API checks both headers before mutation, including at login and registration. The header is a marker and contains no credential. TLS and a same-site frontend and API are expected for an HTTPS deployment.
 
 ### Database schema
 
@@ -198,6 +198,72 @@ Rostaroo uses 256 random bits for each code and stores only its SHA-256 digest. 
 6. To test revocation, issue an invitation to another synthetic email, revoke it and try to accept its code using that account.
 
 There is no email delivery. Share codes privately with the intended recipient. Matching the registered address and requiring the code reduces unauthorised redemption, while the address itself remains unverified. Keep this milestone in trusted local development. Email verification, password recovery, rate limiting and automatic cleanup of expired invitation or session rows are future work. Duplicate registration reveals that an address is registered. Role changes, owner transfers and member removal are outside this milestone.
+
+## Weekly availability
+
+Availability repeats each week until the member updates it. It represents the hours they can work and can inform future roster scheduling. Saving availability does not create a shift.
+
+| Endpoint | Behaviour |
+| --- | --- |
+| `GET /api/organisations/{id}/availability/me` | Read the signed-in member's availability |
+| `PUT /api/organisations/{id}/availability/me` | Replace the signed-in member's complete week |
+| `GET /api/organisations/{id}/availability/team` | List members by email and role with their availability, for owners and managers |
+
+The `/me` routes use the user ID from the session. All members can edit their own week, and the team endpoint only reads data for the requested organisation. PUT requires the trusted origin and the existing CSRF marker. Concurrent saves for one member are serialised by locking their membership row. Each successful save replaces the entire week, and the last committed one wins.
+
+A row in `weekly_availability` references one organisation membership through its composite key. This row marks a submitted week, even if it has no intervals. Child rows in `availability_intervals` use ISO weekday and minute offsets. They store recurring **Australia/Adelaide** wall-clock times, while creation and update timestamps record UTC instants. Date-specific conversion and daylight-saving decisions belong to future scheduling.
+
+A complete PUT request includes weekdays 1 (Monday) through 7 (Sunday), each exactly once. Intervals use zero-padded `HH:MM`. Starts range from `00:00` to `23:59`. Ends must be later on the same day and may be `24:00`. Split overnight hours into two days. Adjacent intervals are allowed. Overlaps, duplicates and invalid boundaries are rejected by the API and protected by PostgreSQL checks and a range exclusion constraint. The migration role must be able to install `btree_gist` if it is absent.
+
+Example PUT body:
+
+```json
+{
+  "days": [
+    {"weekday": 1, "intervals": [{"start": "09:00", "end": "14:00"}, {"start": "17:00", "end": "24:00"}]},
+    {"weekday": 2, "intervals": [{"start": "00:00", "end": "01:00"}]},
+    {"weekday": 3, "intervals": []},
+    {"weekday": 4, "intervals": []},
+    {"weekday": 5, "intervals": []},
+    {"weekday": 6, "intervals": []},
+    {"weekday": 7, "intervals": []}
+  ]
+}
+```
+
+After a save, the response contains the seven days sorted by weekday, sorted intervals, `timezone` and the UTC `updated_at`. For example, this member submitted a week with no available hours:
+
+```json
+{
+  "timezone": "Australia/Adelaide",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "days": [
+    {"weekday": 1, "intervals": []},
+    {"weekday": 2, "intervals": []},
+    {"weekday": 3, "intervals": []},
+    {"weekday": 4, "intervals": []},
+    {"weekday": 5, "intervals": []},
+    {"weekday": 6, "intervals": []},
+    {"weekday": 7, "intervals": []}
+  ]
+}
+```
+
+A submitted day with `"intervals": []` is explicitly unavailable. An unsubmitted member returns:
+
+```json
+{"timezone":"Australia/Adelaide","updated_at":null,"days":null}
+```
+
+### Local availability walkthrough
+
+1. Run the PostgreSQL setup and migration commands above and start the API and frontend.
+2. Join the organisation using a synthetic employee account. Open **My availability** and confirm the unsubmitted message.
+3. Mark Monday available, add two intervals, and save. Refresh and reopen the editor to confirm the hours persist. Try overlapping intervals and confirm they are rejected.
+4. Sign in as the owner in a separate browser profile. Open **Team availability**, expand the employee's entry and check that submitted hours and unavailable days are visible. Check that an unsubmitted member has its own status.
+5. Confirm an employee can open **My availability** and has no **Team availability** control.
+
+Recurring availability does not account for time off, public holidays, date-specific exceptions or existing scheduled shifts. The feature does not assess awards, employment requirements or payroll. An ordinary member can update only their own preference.
 
 ## Tests and checks
 

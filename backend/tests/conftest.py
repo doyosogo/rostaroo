@@ -38,9 +38,12 @@ def test_engine():
                 "organisation_memberships",
                 "auth_sessions",
                 "organisation_invitations",
+                "weekly_availability",
+                "availability_intervals",
             }
-            previous = expected - {"organisation_invitations"}
-            if tables not in (set(), previous, expected):
+            previous = expected - {"weekly_availability", "availability_intervals"}
+            accounts_only = previous - {"organisation_invitations"}
+            if tables not in (set(), accounts_only, previous, expected):
                 pytest.fail("The configured test database contains unexpected tables.")
             config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
             config.attributes["connection"] = connection

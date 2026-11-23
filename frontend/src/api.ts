@@ -29,19 +29,24 @@ export class ApiError extends Error {
 async function request<T>(
   path: string,
   {
-    post = false,
+    method = 'GET',
     body,
     signal,
-  }: { post?: boolean; body?: object; signal?: AbortSignal } = {},
+  }: {
+    method?: 'GET' | 'POST' | 'PUT'
+    body?: object
+    signal?: AbortSignal
+  } = {},
 ): Promise<T> {
   let response
   try {
     response = await fetch(`${apiOrigin}/api${path}`, {
-      method: post ? 'POST' : 'GET',
+      method,
       credentials: 'include',
-      headers: post
-        ? { 'Content-Type': 'application/json', 'X-Rostaroo-CSRF': '1' }
-        : undefined,
+      headers:
+        method !== 'GET'
+          ? { 'Content-Type': 'application/json', 'X-Rostaroo-CSRF': '1' }
+          : undefined,
       body: body ? JSON.stringify(body) : undefined,
       signal,
     })
@@ -65,14 +70,15 @@ async function request<T>(
 
 export const api = {
   register: (body: Credentials) =>
-    request('/auth/register', { post: true, body }),
-  login: (body: Credentials) => request('/auth/login', { post: true, body }),
-  logout: () => request<void>('/auth/logout', { post: true }),
+    request('/auth/register', { method: 'POST', body }),
+  login: (body: Credentials) =>
+    request('/auth/login', { method: 'POST', body }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: (signal?: AbortSignal) => request('/auth/me', { signal }),
   organisations: (signal?: AbortSignal) =>
     request<Organisation[]>('/organisations', { signal }),
   createOrganisation: (body: OrganisationInput) =>
-    request<Organisation>('/organisations', { post: true, body }),
+    request<Organisation>('/organisations', { method: 'POST', body }),
 }
 
 export type InvitationRole = 'manager' | 'employee'
@@ -99,17 +105,48 @@ export const teamApi = {
     request<Invitation[]>(`/organisations/${id}/invitations`, { signal }),
   invite: (id: string, body: { email: string; role: InvitationRole }) =>
     request<CreatedInvitation>(`/organisations/${id}/invitations`, {
-      post: true,
+      method: 'POST',
       body,
     }),
   revoke: (organisationId: string, invitationId: string) =>
     request<void>(
       `/organisations/${organisationId}/invitations/${invitationId}/revoke`,
-      { post: true },
+      { method: 'POST' },
     ),
   accept: (code: string) =>
     request<Organisation>('/invitations/accept', {
-      post: true,
+      method: 'POST',
       body: { code },
     }),
+}
+
+export type AvailabilityInterval = { start: string; end: string }
+export type AvailabilityDay = {
+  weekday: number
+  intervals: AvailabilityInterval[]
+}
+export type WeeklyAvailability = {
+  timezone: 'Australia/Adelaide'
+  updated_at: string | null
+  days: AvailabilityDay[] | null
+}
+export type TeamAvailabilityMember = TeamMember & {
+  availability: WeeklyAvailability
+}
+
+export const availabilityApi = {
+  own: (id: string, signal?: AbortSignal) =>
+    request<WeeklyAvailability>(`/organisations/${id}/availability/me`, {
+      signal,
+    }),
+  save: (id: string, days: AvailabilityDay[]) =>
+    request<WeeklyAvailability>(`/organisations/${id}/availability/me`, {
+      method: 'PUT',
+      body: { days },
+    }),
+  team: (id: string, signal?: AbortSignal) =>
+    request<TeamAvailabilityMember[]>(
+      `/organisations/${id}/availability/team`,
+      { signal },
+    ),
 }
