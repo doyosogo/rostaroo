@@ -1,9 +1,17 @@
 import re
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 
 from app.api.availability_schemas import TimeInterval
 from app.api.schemas import trimmed
@@ -47,6 +55,8 @@ class RosterSummary(BaseModel):
     week_start_date: date
     status: Literal["draft", "published"]
     updated_at: datetime
+    revision: int
+    last_amended_at: datetime | None
     published_at: datetime | None
     published_by_user_id: UUID | None
 
@@ -81,6 +91,51 @@ class PersonalShift(BaseModel):
     note: str | None
 
 
+AmendmentAction = Literal["add", "update", "remove"]
+
+
+class AmendmentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revision: Annotated[int, Field(strict=True, ge=1)]
+    action: AmendmentAction
+    reason: Annotated[str, BeforeValidator(trimmed), Field(min_length=1, max_length=200)]
+    shift_id: UUID | None = None
+    shift: ShiftInput | None = None
+    acknowledge_warnings: Annotated[bool, Field(strict=True)] = False
+
+    @model_validator(mode="after")
+    def validate_fields(self) -> Self:
+        if (self.shift_id is not None) != (self.action != "add") or (
+            (self.shift is not None) != (self.action != "remove")
+        ):
+            raise ValueError(
+                "Provide the shift ID and assignment fields appropriate for the action."
+            )
+        return self
+
+
+class AmendmentView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    revision: int
+    action: AmendmentAction
+    reason: str
+    shift_id: UUID
+    created_at: datetime
+    actor_email: str
+    before: ShiftInput | None
+    after: ShiftInput | None
+
+
+class PersonalAmendment(BaseModel):
+    revision: int
+    created_at: datetime
+    before: PersonalShift | None
+    after: PersonalShift | None
+
+
 class PersonalSchedule(BaseModel):
     week_start_date: date
     shifts: list[PersonalShift]
+    history: list[PersonalAmendment] | None = None

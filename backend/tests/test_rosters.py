@@ -6,13 +6,13 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, event, func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.security import cookie_name
 from app.db.session import get_db
 from app.main import app
-from app.models import Membership, Organisation, RosterShift, User, WeeklyRoster
+from app.models import Membership, Organisation, RosterAmendment, RosterShift, User, WeeklyRoster
 from app.services.auth import DUMMY_HASH, create_session
 from app.services.roster_availability import assess_availability
 
@@ -563,18 +563,31 @@ def test_my_shifts_is_personal_published_only_and_week_scoped(client, draft, tes
 
 
 @pytest.mark.parametrize(
-    "status,stamp",
-    [("published", None), ("draft", datetime(2030, 1, 7, tzinfo=UTC)), ("other", None)],
+    "status,stamp,revision",
+    [("published", None, 1), ("draft", datetime(2030, 1, 7, tzinfo=UTC), 0)],
 )
-def test_database_rejects_inconsistent_publication_metadata(draft, test_connection, status, stamp):
+def test_database_rejects_inconsistent_publication_metadata(
+    draft, test_connection, status, stamp, revision
+):
     _, _, path = draft
     with pytest.raises(IntegrityError) as error, test_connection.begin_nested():
         test_connection.execute(
             update(WeeklyRoster)
             .where(WeeklyRoster.id == UUID(path.rsplit("/", 1)[1]))
-            .values(status=status, published_at=stamp)
+            .values(status=status, published_at=stamp, revision=revision)
         )
     assert error.value.orig.diag.constraint_name == "ck_rosters_publication"
+
+
+def test_database_rejects_unknown_roster_status(draft, test_connection):
+    _, _, path = draft
+    with pytest.raises(IntegrityError) as error, test_connection.begin_nested():
+        test_connection.execute(
+            update(WeeklyRoster)
+            .where(WeeklyRoster.id == UUID(path.rsplit("/", 1)[1]))
+            .values(status="other")
+        )
+    assert error.value.orig.diag.constraint_name in {"ck_rosters_publication", "ck_roster_revision"}
 
 
 @pytest.fixture
@@ -599,6 +612,7 @@ def committed_draft(test_engine):
     finally:
         app.dependency_overrides.pop(get_db)
         with test_engine.begin() as db:
+            db.execute(delete(RosterAmendment).where(RosterAmendment.organisation_id == org))
             db.execute(delete(WeeklyRoster).where(WeeklyRoster.organisation_id == org))
             db.execute(delete(Organisation).where(Organisation.id == org))
             db.execute(delete(User).where(User.id.in_([member[0] for member in members.values()])))
@@ -887,3 +901,294 @@ def test_time_off_concurrent_transactions(test_engine, committed_draft, race):
         )
         authenticate(client, members["owner"])
         assert len(client.get(roster).json()["shifts"]) == (2 if first == "shift" else 1)
+
+
+def amend_roster(client, roster, action="add", revision=1, **fields):
+    data = {"revision": revision, "action": action, "reason": "Synthetic correction", **fields}
+    return client.post(f"{roster}/amendments", json=data, headers=HEADERS)
+
+
+def personal_history(client, org):
+    return client.get(
+        f"/api/organisations/{org}/my-shifts",
+        params={
+            "week_start_date": MONDAY,
+            "include_history": True,
+        },
+    ).json()
+
+
+def test_published_amendment_lifecycle_and_personal_filters(client, draft):
+    org, members, roster = draft
+    employee = members["employee"]
+    first = add_for_publication(client, roster, employee)
+    original = publish(client, roster, ack=True).json()
+    assert original["revision"] == 1
+    added = amend_roster(
+        client, roster, shift=shift_for(employee, "15:00", "24:00"), acknowledge_warnings=True
+    )
+    assert added.status_code == 201 and added.json()["revision"] == 2
+    new_id = next(shift["id"] for shift in added.json()["shifts"] if shift["id"] != first["id"])
+    authenticate(client, members["manager"])
+    updated = amend_roster(
+        client,
+        roster,
+        "update",
+        2,
+        shift_id=first["id"],
+        shift=shift_for(members["manager"], "10:00", "13:00", note="Manager duty"),
+        acknowledge_warnings=True,
+    )
+    assert updated.status_code == 201 and updated.json()["revision"] == 3
+    removed = amend_roster(client, roster, "remove", 3, shift_id=new_id)
+    assert removed.status_code == 201 and removed.json()["revision"] == 4
+    assert removed.json()["last_amended_at"].endswith("Z")
+    assert removed.json()["status"] == "published"
+    for field in ("published_at", "published_by_user_id"):
+        assert removed.json()[field] == original[field]
+    history = client.get(f"{roster}/amendments").json()
+    assert [(event["revision"], event["action"]) for event in history] == [
+        (4, "remove"),
+        (3, "update"),
+        (2, "add"),
+    ]
+    _, change, created = history
+    assert history[0]["before"]["end"] == "24:00" and history[0]["after"] is None
+    assert created["before"] is None and created["after"]["start"] == "15:00"
+    assert change["before"]["assigned_user_id"] == str(employee[0])
+    assert change["after"]["assigned_user_id"] == str(members["manager"][0])
+    assert change["actor_email"].startswith("manager-")
+    assert change["reason"] == "Synthetic correction"
+    assert amend_roster(client, roster, "remove", 3, shift_id=first["id"]).status_code == 409
+    assert client.delete(f"{roster}/shifts/{first['id']}", headers=HEADERS).status_code == 409
+    assert (
+        client.put(
+            f"{roster}/shifts/{first['id']}", json=shift_for(employee), headers=HEADERS
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(f"{roster}/shifts", json=shift_for(employee), headers=HEADERS).status_code
+        == 409
+    )
+    assert client.get(f"{roster}/amendments").json() == history
+
+    manager = personal_history(client, org)
+    assert manager["shifts"][0]["start"] == "10:00"
+    assert len(manager["history"]) == 1 and manager["history"][0]["before"] is None
+    authenticate(client, employee)
+    own = personal_history(client, org)
+    assert own["shifts"] == []
+    assert [event["revision"] for event in own["history"]] == [4, 3, 2]
+    assert own["history"][1]["before"]["start"] == "09:00"
+    assert own["history"][1]["after"] is None
+    assert (
+        "reason" not in own["history"][0] and "assigned_user_id" not in own["history"][0]["before"]
+    )
+    assert client.get(f"{roster}/amendments").status_code == 403
+    authenticate(client, members["owner"])
+    assert personal_history(client, org)["history"] == []
+
+
+def test_amendment_rejections_leave_revision_and_audit_unchanged(client, draft, test_connection):
+    org, members, roster = draft
+    employee = members["employee"]
+    existing = add_for_publication(client, roster, employee)
+    assert amend_roster(client, roster, shift=shift_for(employee)).status_code == 409
+    original = publish(client, roster, ack=True).json()
+    client.cookies.clear()
+    assert amend_roster(client, roster, shift=shift_for(employee)).status_code == 401
+    authenticate(client, employee)
+    assert amend_roster(client, roster, shift=shift_for(employee)).status_code == 403
+    off = request_off(client, org, TUESDAY, TUESDAY).json()
+    authenticate(client, members["owner"])
+    assert decide_off(client, org, off["id"]).status_code == 200
+    with Session(test_connection, join_transaction_mode="create_savepoint") as db:
+        other, outsider = seed_org(db, "owner")
+        db.commit()
+    endpoint = f"{roster}/amendments"
+    for bad_reason in ("", "   ", "x" * 201, "bad\nnote", None):
+        assert (
+            amend_roster(client, roster, shift=shift_for(employee), reason=bad_reason).status_code
+            == 422
+        )
+    assert (
+        client.post(
+            endpoint,
+            json={
+                "action": "remove",
+                "revision": 1,
+                "shift_id": existing["id"],
+            },
+            headers=HEADERS,
+        ).status_code
+        == 422
+    )
+    assert client.post(endpoint, json={}, headers={"Origin": HEADERS["Origin"]}).status_code == 403
+    assert (
+        amend_roster(client, roster, shift=shift_for(employee, "24:00", "24:00")).status_code == 422
+    )
+    assert (
+        amend_roster(client, roster, shift=shift_for(employee, day="2030-01-14")).status_code == 422
+    )
+    assert (
+        amend_roster(
+            client, roster, shift=shift_for(outsider["owner"]), acknowledge_warnings=True
+        ).status_code
+        == 422
+    )
+    for shift in (shift_for(employee, day=TUESDAY), shift_for(employee, "11:00", "13:00")):
+        assert (
+            amend_roster(client, roster, shift=shift, acknowledge_warnings=True).status_code == 409
+        )
+    proposed = shift_for(employee, "14:00", "17:00")
+    assert client.post(f"{endpoint}/availability", json=proposed, headers=HEADERS).json() == {
+        "availability": "not_submitted"
+    }
+    assert amend_roster(client, roster, shift=proposed).status_code == 409
+    assert client.get(endpoint).json() == []
+    assert client.get(roster).json() == original
+
+    authenticate(client, outsider["owner"])
+    assert client.get(endpoint).status_code == 404
+    assert amend_roster(client, roster, shift=proposed).status_code == 404
+    assert (
+        amend_roster(client, roster.replace(str(org), str(other)), shift=proposed).status_code
+        == 404
+    )
+
+
+def test_audit_insert_failure_rolls_back_shift_and_revision(client, draft, test_connection):
+    _, members, roster = draft
+    shift = add_for_publication(client, roster, members["employee"])
+    original = publish(client, roster, ack=True).json()
+
+    def fail_insert(conn, cursor, statement, params, context, executemany):
+        if statement.startswith("INSERT INTO roster_amendments"):
+            raise SQLAlchemyError("Synthetic audit failure")
+
+    event.listen(test_connection, "before_cursor_execute", fail_insert)
+    try:
+        assert amend_roster(client, roster, "remove", shift_id=shift["id"]).status_code == 500
+    finally:
+        event.remove(test_connection, "before_cursor_execute", fail_insert)
+    assert client.get(roster).json() == original
+    assert client.get(f"{roster}/amendments").json() == []
+
+
+def test_concurrent_amendments_same_revision_only_commit_once(committed_draft):
+    members, roster, shift = committed_draft
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["owner"])
+        assert publish(client, roster, ack=True).status_code == 200
+
+    barrier = Barrier(2)
+
+    def remove(role):
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members[role])
+            barrier.wait(timeout=5)
+            return amend_roster(client, roster, "remove", shift_id=shift["id"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = [pool.submit(remove, role) for role in ("owner", "manager")]
+        assert sorted(job.result(timeout=10).status_code for job in results) == [201, 409]
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["owner"])
+        assert client.get(roster).json()["revision"] == 2
+        assert len(client.get(f"{roster}/amendments").json()) == 1
+
+
+@pytest.mark.parametrize("approval_first", [True, False])
+def test_amendment_and_time_off_approval_serialize(test_engine, committed_draft, approval_first):
+    members, roster, _ = committed_draft
+    org = UUID(roster.split("/")[3])
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["owner"])
+        assert publish(client, roster, ack=True).status_code == 200
+        authenticate(client, members["employee"])
+        off = request_off(client, org, TUESDAY, TUESDAY).json()["id"]
+
+    first_statement = "UPDATE time_off_requests" if approval_first else "INSERT INTO roster_shifts"
+    waiting, competing, release = Event(), Event(), Event()
+
+    def pause(conn, cursor, statement, params, context, executemany):
+        if statement.startswith(first_statement) and not waiting.is_set():
+            waiting.set()
+            assert release.wait(timeout=10)
+        elif (
+            waiting.is_set()
+            and "organisation_memberships" in statement
+            and "FOR NO KEY UPDATE" in statement
+        ):
+            competing.set()
+
+    def operation(approve):
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members["owner"])
+            if approve:
+                return decide_off(client, org, off)
+            return amend_roster(
+                client,
+                roster,
+                shift=shift_for(members["employee"], day=TUESDAY),
+                acknowledge_warnings=True,
+            )
+
+    event.listen(test_engine, "before_cursor_execute", pause)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winner = pool.submit(operation, approval_first)
+            try:
+                assert waiting.wait(timeout=5)
+                loser = pool.submit(operation, not approval_first)
+                assert competing.wait(timeout=5)
+            finally:
+                release.set()
+            assert winner.result(timeout=10).status_code == (200 if approval_first else 201)
+            assert loser.result(timeout=10).status_code == 409
+    finally:
+        event.remove(test_engine, "before_cursor_execute", pause)
+
+
+def test_time_off_approval_succeeds_after_published_amendment(client, draft):
+    org, members, roster = draft
+    shift = add_for_publication(client, roster, members["employee"])
+    publication = publish(client, roster, ack=True)
+    assert publication.status_code == 200
+    original = publication.json()
+
+    authenticate(client, members["employee"])
+    request = request_off(client, org)
+    assert request.status_code == 201
+    request_id = request.json()["id"]
+
+    authenticate(client, members["manager"])
+    conflict = decide_off(client, org, request_id)
+    assert conflict.status_code == 409
+    assert f"{MONDAY} (published)" in conflict.json()["detail"]
+    assert "amend or remove" in conflict.json()["detail"]
+    assert client.get(roster).json() == original
+
+    removal = amend_roster(client, roster, "remove", original["revision"], shift_id=shift["id"])
+    assert removal.status_code == 201
+    amended = removal.json()
+    assert amended["revision"] == original["revision"] + 1
+    assert amended["status"] == "published"
+    assert amended["shifts"] == []
+    for field in ("published_at", "published_by_user_id", "publisher_email"):
+        assert amended[field] == original[field]
+
+    history_url = f"{roster}/amendments"
+    history = client.get(history_url).json()
+    assert len(history) == 1
+    assert history[0]["action"] == "remove"
+    assert history[0]["shift_id"] == shift["id"]
+    assert history[0]["before"]["shift_date"] == MONDAY
+    assert history[0]["after"] is None
+
+    approved = decide_off(client, org, request_id)
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+    assert client.get(history_url).json() == history
+    assert client.get(roster).json() == amended

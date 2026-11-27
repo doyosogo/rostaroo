@@ -2,11 +2,11 @@
 
 Rostaroo is a workforce management application for Australian hospitality, starting with cafés, restaurants and small businesses in Adelaide, South Australia. Owners and managers will be able to organise their teams and publish weekly rosters. Employees will be able to see upcoming shifts and manage their availability and requests.
 
-## Milestone 07 · Time-off requests and approvals
+## Milestone 08 · Published roster amendments
 
 Owners can register, create an organisation and manage their team. Owners and managers can see the team directory and issue or revoke invitations within their permissions. Invited employees and managers can sign in with the invited email, accept a one-time code and see their organisation membership. The health endpoint still runs without PostgreSQL.
 
-Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Members can also request full-day time off, and authorised reviewers can decide requests. Published-roster corrections, notifications, shift swaps, payroll, time tracking and staff removal are future work.
+Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Members can also request full-day time off, and authorised reviewers can decide requests. Owners and managers can make reasoned amendments to published rosters. Members can view changes that affect their own shifts. Notifications, shift swaps, payroll, time tracking and staff removal are future work.
 
 ## Stack and layout
 
@@ -99,7 +99,7 @@ docker compose ps db
 
 The database is published on `127.0.0.1` and stores data in the `postgres_data` named volume. Compose reports health using `pg_isready`. Initialisation variables apply when the volume is first created. Editing them later requires coordinating changes with the database inside the existing volume.
 
-Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Revision `0006_time_off` adds the time-off request table and its constraints. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
+Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Revision `0006_time_off` adds the time-off request table and its constraints. Revision `0007_roster_amendments` adds published revision metadata and the amendment audit table. Existing published rosters start at revision 1 and drafts remain at revision 0. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
 
 ### Verify the live database from Terminal 2
 
@@ -137,7 +137,7 @@ PY
 )
 ```
 
-`alembic current` checks the database's revision state without applying migrations. Expect revision `0006_time_off (head)` when you run `alembic current` without output redirection.
+`alembic current` checks the database's revision state without applying migrations. Expect revision `0007_roster_amendments (head)` when you run `alembic current` without output redirection.
 
 ## Authentication and organisation access
 
@@ -267,7 +267,7 @@ Recurring availability does not account for time off, public holidays, date-spec
 
 ## Weekly rosters and publication
 
-Owners and managers can open **Weekly roster**, select a Monday-to-Sunday week, and create or open its draft. A shift assigns one current organisation member to one date, with an optional note of up to 200 characters. Drafts stay private to organisation owners and managers. Published rosters are read-only, and assigned shifts become visible in each member’s **My shifts** view.
+Owners and managers can open **Weekly roster**, select a Monday-to-Sunday week, and create or open its draft. A shift assigns one current organisation member to one date, with an optional note of up to 200 characters. Drafts stay private to organisation owners and managers. Published rosters are read-only through ordinary shift endpoints. Owners and managers can make changes through **Amend roster**. Assigned shifts appear in each member’s **My shifts** view.
 
 | Endpoint | Behaviour |
 | --- | --- |
@@ -297,7 +297,7 @@ The server checks the assigned member's current weekly availability for the shif
 
 Only a draft can transition to published. The API locks the roster row, checks that the draft contains at least one assignment, and rechecks advisory availability. Existing shift foreign keys, dates and overlap constraints continue to apply. The review UI sends the draft's observed `updated_at` as `reviewed_updated_at`, so a shift edit after review requires a fresh review. The API then writes the status, publisher and UTC publication timestamp in one transaction without changing any shifts.
 
-Shift creation, editing and deletion take the same row lock before checking whether writes are allowed. If a shift request was waiting when publication committed, it sees the published status and returns HTTP 409. An already published roster returns its existing result on a publication retry. Employees see assignments through one query filtered to their membership and published status.
+Shift creation, editing and deletion take the same row lock before checking whether writes are allowed. If a shift request was waiting when publication committed, it sees the published status and returns HTTP 409. A publication retry returns the current published roster without changing the original publication metadata. Employees see assignments through one query filtered to their membership and published status.
 
 ### Local publication walkthrough
 
@@ -309,7 +309,7 @@ Shift creation, editing and deletion take the same row lock before checking whet
 6. As the owner or manager, open **Publish roster**, review the whole week and the assigned-shift count, acknowledge any warnings, and choose **Confirm publication**. A published calendar is read-only.
 7. In the employee session, choose **Refresh shifts** and check the assigned hours and note. A colleague with no assignments should still see an empty week.
 
-Review a roster carefully before publishing. Published-roster corrections, unpublishing and notification delivery are future work. Rostering checks approved time off. Public holidays, date-specific availability exceptions, payroll and employment awards are outside the app’s scope.
+Review a roster carefully before publishing. Published corrections use the amendment workflow. Unpublishing and notification delivery are future work. Rostering checks approved time off. Public holidays, date-specific availability exceptions, payroll and employment awards are outside the app’s scope.
 
 ## Full-day time off
 
@@ -329,7 +329,7 @@ The table references the requester’s organisation membership and stores UTC au
 
 ### Scheduling conflicts and concurrency
 
-An approval checks both draft and published assignments for every requested date. Any conflict returns HTTP 409 with the affected dates and roster states and leaves the request pending. Remove or reassign conflicting draft shifts and retry. A published-shift conflict requires a future amendment feature. Time-off approval never changes an existing assignment. Adding or editing a shift on approved time off also returns 409.
+An approval checks both draft and published assignments for every requested date. Any conflict returns HTTP 409 with the affected dates and roster states and leaves the request pending. Remove or reassign conflicting draft shifts and retry. A published-shift conflict requires a manager to correct or remove the shift through an amendment before retrying approval. Time-off approval never changes an existing assignment. Adding or editing a shift on approved time off also returns 409.
 
 Shift writes lock the roster first, preserving the publication guard, and then lock the assignee’s membership. Decisions lock the requester’s membership before locking their request and checking for assignments. The approval query reads existing shifts without acquiring a roster lock, so a shift write and approval cannot pass each other or form a lock cycle. A concurrent draft shift removal can be followed by a fresh approval attempt if the earlier check still saw it.
 
@@ -338,10 +338,40 @@ Shift writes lock the roster first, preserving the publication guard, and then l
 1. Apply `alembic upgrade head` and start both apps using the commands above.
 2. Use a synthetic employee account to submit a date range. Verify it appears as Pending. As an owner or manager, open **Time-off requests**, approve it and verify the employee sees Approved.
 3. Try drafting a shift for that employee on an approved date and confirm the conflict. Then submit a new request covering an existing assignment and confirm that approval is blocked.
-4. Remove a conflicting draft shift and retry approval. Repeat with a published assignment to see the read-only warning.
+4. Remove a conflicting draft shift and retry approval. Repeat with a published assignment. Resolve that conflict through a published amendment before retrying approval.
 5. Submit another request, decline it as the reviewer, and withdraw a separate pending request as its requester.
 
 Time off does not modify recurring availability. It records date-specific scheduling decisions. Rostaroo does not calculate leave entitlements, public holidays, award compliance, payroll or legally defined employment benefits.
+
+## Published roster amendments
+
+Open a published week in **Weekly roster** and choose **Amend roster**. Select Add, Update or Remove. Update can change the assignee, date, time or note. Enter a reason of 1 to 200 characters, review the before and after assignments, acknowledge any availability warning and confirm. The published revision increases once per successful amendment. The roster stays published, and the original publication time and publisher are retained.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/organisations/{id}/rosters/{roster_id}/amendments` | Apply a published correction. Send `revision`, `action`, `reason`, the `shift_id` for update or remove, the `shift` for add or update, and `acknowledge_warnings` when needed |
+| `POST /api/organisations/{id}/rosters/{roster_id}/amendments/availability` | Preview availability for the proposed shift |
+| `GET /api/organisations/{id}/rosters/{roster_id}/amendments` | Review the roster's management audit history |
+| `GET /api/organisations/{id}/my-shifts?week_start_date=YYYY-MM-DD&include_history=true` | Return the caller’s current published shifts and personal change history for that week |
+
+Management routes require an owner or manager of the organisation. Writes and previews use the existing cookie session and CSRF checks. Hard conflicts include overlaps, invalid times or dates, invalid organisation membership and approved time off. Availability warnings require acknowledgement. An outdated revision returns HTTP 409 and requires the manager to reload and review before trying again.
+
+### Audit and locking
+
+The audit table holds one row per roster revision, with actor, reason, UTC time and minimal before and after snapshots. Snapshots record assignment IDs and scheduling details. The audit event has no foreign key to the live shift, so a removed assignment stays in history. The application exposes no audit edit or delete endpoint. Direct privileged SQL can still alter the history, so it is not tamper-proof. The audit foreign key protects the parent roster from deletion while events exist. Downgrading the migration is blocked while any amendment events exist.
+
+The transaction locks the roster row before comparing revisions, then locks affected memberships in a consistent order. Time-off approval uses the same membership lock. The shift write, audit insert and revision update commit together. The personal schedule with history holds a shared roster lock while reading current assignments and history, so it cannot combine data from opposite sides of one amendment.
+
+Employees see only their side of each affected assignment. A reassignment appears as a removal to the old assignee and an addition to the new assignee. Personal history omits manager reasons, actor identities and other assignees' details. Current and removed personal assignments retain their own date, time and note. Keep shift notes and amendment reasons operational and avoid sensitive details.
+
+### Local verification
+
+1. Start PostgreSQL, run `alembic upgrade head` and start the two apps as above. Use synthetic accounts.
+2. Publish a roster with a shift assigned to an employee. In an employee session, confirm the shift in **My shifts**.
+3. As a manager, amend the shift’s hours and supply a reason. Check the revision and **Change history**, then refresh the employee view and check the new hours.
+4. Reassign or remove the shift. Refresh both employees’ views as applicable to check their personal histories. Try a stale amendment in another manager session or an assignment during approved time off and verify rejection.
+
+There are no automatic notifications. Employees must reopen or refresh Rostaroo to see changes. Managers still need to communicate schedule changes to staff. Future shift swaps can build on the amendment audit trail, but employees cannot initiate swaps in this milestone. Rostaroo does not calculate payroll or Australian award compliance.
 
 ## Tests and checks
 

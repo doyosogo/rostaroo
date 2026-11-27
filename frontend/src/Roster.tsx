@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, rosterApi, teamApi } from './api'
+import { RosterAmendments } from './RosterAmendments'
 import type {
   RosterDetail,
   RosterShift,
@@ -334,6 +335,23 @@ export function WeeklyRoster({
           {roster.publisher_email ? ` by ${roster.publisher_email}` : ''}.
           Published rosters are read-only.
         </p>
+      )}
+      {roster && !draft && week && (
+        <RosterAmendments
+          key={`${roster.id}:${roster.revision ?? 1}`}
+          organisationId={organisationId}
+          roster={roster}
+          members={week.members}
+          onExpired={onExpired}
+          onChanged={(latest, message) => {
+            setWeek((current) =>
+              current?.roster?.id === latest.id
+                ? { ...current, roster: latest }
+                : current,
+            )
+            setFeedback(message)
+          }}
+        />
       )}
       {draft && !reviewing && (
         <button

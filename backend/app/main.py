@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.api.amendments import router as amendments_router
 from app.api.auth import router as auth_router
 from app.api.availability import router as availability_router
 from app.api.health import router as health_router
@@ -28,6 +29,7 @@ app.include_router(organisations_router, prefix="/api")
 app.include_router(invitations_router, prefix="/api")
 app.include_router(availability_router, prefix="/api")
 app.include_router(rosters_router, prefix="/api")
+app.include_router(amendments_router, prefix="/api")
 app.include_router(schedules_router, prefix="/api")
 app.include_router(time_off_router, prefix="/api")
 

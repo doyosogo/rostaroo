@@ -212,7 +212,8 @@ def ensure_no_shifts(db: Session, row: TimeOffRequest) -> None:
         return
     days = ", ".join(f"{day.isoformat()} ({status})" for day, status in conflicts)
     instruction = (
-        "Published rosters are read-only. Approval requires a future roster amendment feature."
+        "Published rosters are read-only through ordinary edits. An authorised manager must amend or remove "
+        "the conflicting published assignments through the roster amendment workflow before retrying approval."
         if any(status == "published" for _, status in conflicts)
         else "Remove or reassign the conflicting draft shifts before approving."
     )

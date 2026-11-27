@@ -156,6 +156,8 @@ export type RosterSummary = {
   week_start_date: string
   status: 'draft' | 'published'
   updated_at: string
+  revision?: number
+  last_amended_at?: string | null
   published_at?: string | null
   published_by_user_id?: string | null
 }
@@ -243,6 +245,7 @@ export type PersonalShift = Pick<
 export type PersonalSchedule = {
   week_start_date: string
   shifts: PersonalShift[]
+  history?: PersonalAmendment[]
 }
 
 export function fetchMyShifts(
@@ -251,7 +254,7 @@ export function fetchMyShifts(
   signal: AbortSignal,
 ) {
   return request<PersonalSchedule>(
-    `/organisations/${orgId}/my-shifts?week_start_date=${monday}`,
+    `/organisations/${orgId}/my-shifts?include_history=true&week_start_date=${monday}`,
     { signal },
   )
 }
@@ -312,4 +315,47 @@ export const timeOffApi = {
       method: 'POST',
       body: { status, manager_response: response },
     }),
+}
+
+export type AmendmentAction = 'add' | 'update' | 'remove'
+export type AmendmentInput = {
+  action: AmendmentAction
+  revision: number
+  reason: string
+  shift_id?: string
+  shift?: ShiftInput
+  acknowledge_warnings: boolean
+}
+export type AssignmentSnapshot = Omit<ShiftInput, 'note'> & {
+  note: string | null
+}
+export type AmendmentEvent = {
+  revision: number
+  action: AmendmentAction
+  reason: string
+  shift_id: string
+  created_at: string
+  actor_email: string
+  before: AssignmentSnapshot | null
+  after: AssignmentSnapshot | null
+}
+export type PersonalAmendment = {
+  revision: number
+  created_at: string
+  before: PersonalShift | null
+  after: PersonalShift | null
+}
+function amendmentPath(org: string, roster: string) {
+  return `${rostersPath(org)}/${roster}/amendments`
+}
+export const amendmentApi = {
+  history: (org: string, roster: string, signal: AbortSignal) =>
+    request<AmendmentEvent[]>(amendmentPath(org, roster), { signal }),
+  preview: (org: string, roster: string, shift: ShiftInput) =>
+    request<{ availability: ShiftAvailability }>(
+      `${amendmentPath(org, roster)}/availability`,
+      { method: 'POST', body: shift },
+    ),
+  amend: (org: string, roster: string, body: AmendmentInput) =>
+    request<RosterDetail>(amendmentPath(org, roster), { method: 'POST', body }),
 }

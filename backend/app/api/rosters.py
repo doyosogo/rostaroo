@@ -213,6 +213,7 @@ def publish_roster(
             )
 
         roster.status = "published"
+        roster.revision = 1
         roster.published_at = roster.updated_at = datetime.now(UTC)
         roster.published_by_user_id = user.id
         result = RosterView(
@@ -274,21 +275,8 @@ def save_shift(
     # Keep the roster lock for publication and then acquire the assignee's scheduling lock.
     if lock_scheduling_member(db, roster.organisation_id, payload.assigned_user_id) is None:
         raise HTTPException(422, "Select a current member of this organisation.")
-    if has_approved_time_off(
-        db, roster.organisation_id, payload.assigned_user_id, payload.shift_date
-    ):
-        raise HTTPException(
-            409, f"This member has approved time off on {payload.shift_date.isoformat()}."
-        )
-    shift.assigned_user_id = payload.assigned_user_id
-    shift.shift_date = payload.shift_date
-    shift.start_minute = as_minutes(payload.start)
-    shift.end_minute = as_minutes(payload.end)
-    shift.note = payload.note or None
-    now = datetime.now(UTC)
-    shift.updated_at = roster.updated_at = now
-    if shift.id is None:
-        shift.created_at = now
+    check_assignment_day(db, roster, payload)
+    apply_shift(roster, shift, payload, datetime.now(UTC))
     db.add(shift)
     try:
         db.flush()
@@ -298,6 +286,28 @@ def save_shift(
     except SQLAlchemyError as error:
         raise write_error(db, error) from None
     return result
+
+
+def check_assignment_day(db: Session, roster: WeeklyRoster, payload: ShiftInput) -> None:
+    if has_approved_time_off(
+        db, roster.organisation_id, payload.assigned_user_id, payload.shift_date
+    ):
+        raise HTTPException(
+            409, f"This member has approved time off on {payload.shift_date.isoformat()}."
+        )
+
+
+def apply_shift(
+    roster: WeeklyRoster, shift: RosterShift, payload: ShiftInput, now: datetime
+) -> None:
+    shift.assigned_user_id = payload.assigned_user_id
+    shift.shift_date = payload.shift_date
+    shift.start_minute = as_minutes(payload.start)
+    shift.end_minute = as_minutes(payload.end)
+    shift.note = payload.note or None
+    shift.updated_at = roster.updated_at = now
+    if shift.id is None:
+        shift.created_at = now
 
 
 @router.post(shift_path, status_code=201, dependencies=trusted_origin)

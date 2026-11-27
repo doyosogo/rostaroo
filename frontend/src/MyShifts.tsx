@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, fetchMyShifts } from './api'
+import { AssignmentDetails } from './RosterAmendments'
 import type { PersonalSchedule } from './api'
 import { errorMessage, linkClass } from './Forms'
 import {
@@ -134,6 +135,40 @@ export function MyShifts({
             )
           })}
         </ol>
+      )}
+      {!!schedule?.history?.length && (
+        <section aria-labelledby="personal-changes" className="space-y-3">
+          <h3 id="personal-changes" className="font-serif text-2xl">
+            My schedule changes
+          </h3>
+          <p>Your published schedule changed this week.</p>
+          <ol className="space-y-2">
+            {schedule.history.map((entry) => (
+              <li
+                key={entry.revision}
+                className="space-y-1 rounded-xl border border-[#cbd8cc] bg-white p-3"
+              >
+                <p className="font-semibold">
+                  {!entry.before
+                    ? 'Assignment added'
+                    : !entry.after
+                      ? 'Assignment removed'
+                      : 'Assignment updated'}
+                </p>
+                {entry.before && (
+                  <div>
+                    Before · <AssignmentDetails value={entry.before} />
+                  </div>
+                )}
+                {entry.after && (
+                  <div>
+                    After · <AssignmentDetails value={entry.after} />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
     </section>
   )

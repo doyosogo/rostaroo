@@ -27,6 +27,12 @@ class WeeklyRoster(Timestamps, Base):
             "id", "organisation_id", "week_start_date", name="uq_rosters_shift_reference"
         ),
         CheckConstraint(
+            "(status = 'draft' AND revision = 0 AND last_amended_at IS NULL) OR "
+            "(status = 'published' AND ((revision = 1 AND last_amended_at IS NULL) OR "
+            "(revision >= 2 AND last_amended_at IS NOT NULL)))",
+            name="ck_roster_revision",
+        ),
+        CheckConstraint(
             "isfinite(week_start_date) AND EXTRACT(ISODOW FROM week_start_date) = 1",
             name="ck_rosters_monday",
         ),
@@ -44,6 +50,8 @@ class WeeklyRoster(Timestamps, Base):
     week_start_date: Mapped[date]
     status: Mapped[str] = mapped_column(String(9), server_default="draft")
     created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    revision: Mapped[int] = mapped_column(server_default="0")
+    last_amended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", name="fk_rosters_publisher")

@@ -370,7 +370,7 @@ it('loads personal published shifts, then navigates to a week with no assignment
     await screen.findByText('No published shifts assigned to you this week.'),
   ).toBeTruthy()
   expect(fetchMock.mock.calls[1][0]).toMatch(
-    /\/my-shifts\?week_start_date=2030-01-14$/,
+    /\/my-shifts\?include_history=true&week_start_date=2030-01-14$/,
   )
 })
 
@@ -390,5 +390,178 @@ it('distinguishes a schedule API error from an empty week and retries', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(
     await screen.findByText('No published shifts assigned to you this week.'),
+  ).toBeTruthy()
+})
+
+it('reviews a published addition, requires a reason and acknowledges a warning before saving', async () => {
+  const original = { ...published, revision: 1 }
+  const latest = {
+    ...original,
+    revision: 2,
+    last_amended_at: '2030-01-07T02:00:00Z',
+  }
+  const fetchMock = mockWeek(original)
+    .mockResolvedValueOnce(json(200, { availability: 'outside_hours' }))
+    .mockResolvedValueOnce(json(201, latest))
+  openRoster('manager')
+  fireEvent.click(await screen.findByRole('button', { name: 'Amend roster' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Review amendment' }))
+  expect(screen.getByRole('alert').textContent).toMatch(/amendment reason/)
+  enter('Assignee', member.id)
+  enter('Assignment start', '16:00')
+  enter('Assignment end', '24:00')
+  enter('Amendment reason', 'Synthetic correction')
+  fireEvent.click(screen.getByRole('button', { name: 'Review amendment' }))
+  const review = await screen.findByRole('region', {
+    name: 'Confirm schedule change',
+  })
+  expect(within(review).getByText(/falls outside available hours/)).toBeTruthy()
+  expect(fetchMock.mock.calls[3][0]).toMatch(/amendments\/availability$/)
+  const confirm = within(review).getByRole<HTMLButtonElement>('button', {
+    name: 'Confirm amendment',
+  })
+  expect(confirm.disabled).toBe(true)
+  fireEvent.click(
+    within(review).getByRole('checkbox', { name: /I acknowledge/ }),
+  )
+  fireEvent.click(confirm)
+  expect(await screen.findByText('Amendment saved.')).toBeTruthy()
+  expect(screen.getByText('Published revision 2')).toBeTruthy()
+  expect(fetchMock.mock.calls[4][1]).toMatchObject({
+    method: 'POST',
+    credentials: 'include',
+  })
+  expect(JSON.parse(String(fetchMock.mock.calls[4][1]?.body))).toMatchObject({
+    revision: 1,
+    action: 'add',
+    reason: 'Synthetic correction',
+    acknowledge_warnings: true,
+  })
+})
+
+it.each(['update', 'remove'] as const)(
+  'reviews an existing shift %s before issuing any amendment',
+  async (action) => {
+    const fetchMock = mockWeek(published)
+    if (action === 'update')
+      fetchMock.mockResolvedValueOnce(
+        json(200, { availability: 'within_hours' }),
+      )
+    openRoster()
+    fireEvent.click(await screen.findByRole('button', { name: 'Amend roster' }))
+    enter('Amendment action', action)
+    enter('Existing shift', shift.id)
+    if (action === 'update') {
+      expect(
+        screen.getByLabelText<HTMLInputElement>('Assignment start').value,
+      ).toBe('09:00')
+      enter('Assignment start', '10:00')
+    } else {
+      expect(screen.queryByLabelText('Assignment start')).toBeNull()
+    }
+    enter('Amendment reason', 'Synthetic correction')
+    fireEvent.click(screen.getByRole('button', { name: 'Review amendment' }))
+    const review = await screen.findByRole('region', {
+      name: 'Confirm schedule change',
+    })
+    expect(within(review).getByText(/Before · staff@example.com/)).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(action === 'update' ? 4 : 3)
+  },
+)
+
+it('blocks stale confirmation and reloads the latest roster for review', async () => {
+  mockWeek(published)
+    .mockResolvedValueOnce(
+      json(409, {
+        detail:
+          'This roster revision changed. Reload and review the latest published schedule.',
+      }),
+    )
+    .mockResolvedValueOnce(json(200, { ...published, revision: 2 }))
+  openRoster()
+  fireEvent.click(await screen.findByRole('button', { name: 'Amend roster' }))
+  enter('Amendment action', 'remove')
+  enter('Existing shift', shift.id)
+  enter('Amendment reason', 'Synthetic correction')
+  fireEvent.click(screen.getByRole('button', { name: 'Review amendment' }))
+  const confirm = screen.getByRole<HTMLButtonElement>('button', {
+    name: 'Confirm amendment',
+  })
+  fireEvent.click(confirm)
+  expect((await screen.findByRole('alert')).textContent).toMatch(
+    /revision changed/,
+  )
+  expect(confirm.disabled).toBe(true)
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Reload published roster' }),
+  )
+  expect(await screen.findByText('Published revision 2')).toBeTruthy()
+  expect(screen.queryByText('Amendment saved.')).toBeNull()
+})
+
+it('loads manager history and shows audit details', async () => {
+  const { id, ...before } = shift
+  mockWeek(published).mockResolvedValueOnce(
+    json(200, [
+      {
+        revision: 2,
+        action: 'remove',
+        shift_id: id,
+        created_at: '2030-01-07T02:00:00Z',
+        actor_email: 'owner@example.com',
+        reason: 'Synthetic roster correction',
+        before,
+        after: null,
+      },
+    ]),
+  )
+  openRoster()
+  fireEvent.click(await screen.findByRole('button', { name: 'Change history' }))
+  expect(screen.getByText('Loading change history…')).toBeTruthy()
+  expect(await screen.findByText('Revision 2 · remove')).toBeTruthy()
+  expect(screen.getByText(/Synthetic roster correction/)).toBeTruthy()
+  expect(screen.getByText(/Before · staff@example.com/)).toBeTruthy()
+})
+
+it('refreshes the personal schedule and renders a removed assignment in personal history', async () => {
+  const personal = {
+    id: 'personal-shift',
+    shift_date: monday,
+    start: '09:00',
+    end: '12:00',
+    note: null,
+  }
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        json(200, { week_start_date: monday, shifts: [personal], history: [] }),
+      )
+      .mockResolvedValueOnce(
+        json(200, {
+          week_start_date: monday,
+          shifts: [],
+          history: [
+            {
+              revision: 2,
+              created_at: '2030-01-07T02:00:00Z',
+              before: personal,
+              after: null,
+            },
+          ],
+        }),
+      ),
+  )
+  openMyShifts()
+  expect(await screen.findByText('09:00–12:00')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Amend roster' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh shifts' }))
+  expect(
+    await screen.findByText('No published shifts assigned to you this week.'),
+  ).toBeTruthy()
+  expect(screen.getByText('Assignment removed')).toBeTruthy()
+  expect(
+    screen.getByText('Your published schedule changed this week.'),
   ).toBeTruthy()
 })
