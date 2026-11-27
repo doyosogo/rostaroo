@@ -8,6 +8,7 @@ from app.api.availability import router as availability_router
 from app.api.health import router as health_router
 from app.api.invitations import router as invitations_router
 from app.api.organisations import router as organisations_router
+from app.api.rosters import router as rosters_router
 from app.api.security import CSRF_HEADER
 from app.core.config import get_settings
 
@@ -16,7 +17,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=[CSRF_HEADER, "Content-Type"],
 )
 app.include_router(health_router, prefix="/api")
@@ -24,6 +25,7 @@ app.include_router(auth_router, prefix="/api")
 app.include_router(organisations_router, prefix="/api")
 app.include_router(invitations_router, prefix="/api")
 app.include_router(availability_router, prefix="/api")
+app.include_router(rosters_router, prefix="/api")
 
 
 @app.exception_handler(RequestValidationError)

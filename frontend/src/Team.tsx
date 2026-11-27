@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, teamApi } from './api'
 import { MyAvailability, TeamAvailability } from './Availability'
+import { WeeklyRoster } from './Roster'
 import type {
   CreatedInvitation,
   Invitation,
@@ -31,6 +32,7 @@ export function OrganisationDashboard({
   const [showTeam, setShowTeam] = useState(false)
   const [showAvailability, setShowAvailability] = useState(false)
   const [showTeamAvailability, setShowTeamAvailability] = useState(false)
+  const [showRoster, setShowRoster] = useState(false)
   const canManage = organisation.role !== 'employee'
 
   return (
@@ -82,10 +84,28 @@ export function OrganisationDashboard({
             </button>
           )}
         </div>
-        <p className="mt-5 text-sm text-[#40564c]">
-          Rostering is coming in a later milestone.
-        </p>
+        {canManage && (
+          <button
+            type="button"
+            className={`${linkClass} mt-4`}
+            aria-expanded={showRoster}
+            aria-controls="weekly-roster"
+            onClick={() => setShowRoster(!showRoster)}
+          >
+            {showRoster ? 'Hide weekly roster' : 'Weekly roster'}
+          </button>
+        )}
       </section>
+      {canManage && (
+        <div id="weekly-roster" hidden={!showRoster}>
+          {showRoster && (
+            <WeeklyRoster
+              organisationId={organisation.id}
+              onExpired={onExpired}
+            />
+          )}
+        </div>
+      )}
       <div id="my-availability" hidden={!showAvailability}>
         {showAvailability && (
           <MyAvailability

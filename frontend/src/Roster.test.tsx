@@ -1,0 +1,235 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Organisation, RosterDetail, RosterShift } from './api'
+import { OrganisationDashboard } from './Team'
+
+const organisation: Organisation = {
+  id: 'synthetic-organisation',
+  name: 'Example Cafe',
+  suburb: 'Adelaide',
+  state: 'SA',
+  role: 'owner',
+}
+const monday = '2030-01-07'
+const member = { id: 'member', email: 'staff@example.com', role: 'employee' }
+const draft: RosterDetail = {
+  id: 'draft-id',
+  status: 'draft',
+  week_start_date: monday,
+  updated_at: '2030-01-07T00:00:00Z',
+  shifts: [],
+}
+const shift: RosterShift = {
+  id: 'shift-id',
+  assigned_user_id: member.id,
+  assigned_email: member.email,
+  shift_date: monday,
+  start: '09:00',
+  end: '12:00',
+  note: null,
+  availability: 'within_hours',
+}
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status })
+}
+
+function mockWeek(roster?: RosterDetail) {
+  const fetchMock = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(json(200, roster ? [roster] : []))
+    .mockResolvedValueOnce(json(200, [member]))
+  if (roster) fetchMock.mockResolvedValueOnce(json(200, roster))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function openRoster(role: Organisation['role'] = 'owner') {
+  const rendered = render(
+    <OrganisationDashboard
+      organisation={{ ...organisation, role }}
+      onExpired={vi.fn()}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Weekly roster' }))
+  return rendered
+}
+
+function openMondayEditor() {
+  fireEvent.click(screen.getByRole('button', { name: 'Add shift for Monday' }))
+}
+
+function enter(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+
+beforeEach(() => {
+  // Sunday in UTC has already rolled into Monday in Adelaide.
+  vi.setSystemTime(new Date('2030-01-06T14:30:00Z'))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+it('shows the selected Adelaide week with seven days and navigates to the next week', async () => {
+  const fetchMock = mockWeek()
+    .mockResolvedValueOnce(json(200, []))
+    .mockResolvedValueOnce(json(200, [member]))
+  openRoster()
+  expect(screen.getByRole('status').textContent).toBe('Loading roster…')
+  expect(await screen.findByText('No draft for this week.')).toBeTruthy()
+  const region = screen.getByRole('region', { name: 'Weekly roster' })
+  expect(within(region).getAllByRole('heading', { level: 3 })).toHaveLength(7)
+  expect(
+    within(region).getByRole('heading', { name: /Monday.*7 Jan/ }),
+  ).toBeTruthy()
+  expect(
+    within(region).getByRole('heading', { name: /Sunday.*13 Jan/ }),
+  ).toBeTruthy()
+  fireEvent.click(within(region).getByRole('button', { name: 'Next week' }))
+  expect(
+    await within(region).findByText('No draft for this week.'),
+  ).toBeTruthy()
+  expect(
+    within(region).getByRole('heading', { name: /Monday.*14 Jan/ }),
+  ).toBeTruthy()
+  expect(fetchMock.mock.calls[2][0]).toMatch(/week_start_date=2030-01-14$/)
+})
+
+it('creates an empty draft and opens its shift editor', async () => {
+  const fetchMock = mockWeek()
+    .mockResolvedValueOnce(json(201, draft))
+    .mockResolvedValueOnce(json(200, draft))
+  openRoster()
+  fireEvent.click(await screen.findByRole('button', { name: 'Create draft' }))
+  expect(await screen.findByText('Draft · Not published')).toBeTruthy()
+  expect(screen.getByText('No shifts assigned yet.')).toBeTruthy()
+  expect(fetchMock.mock.calls[2][1]).toEqual(
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ week_start_date: monday }),
+    }),
+  )
+  openMondayEditor()
+  expect(screen.getByRole('option', { name: member.email })).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('Shift date').value).toBe(
+    monday,
+  )
+})
+
+it('validates inputs, previews availability and saves despite an advisory warning', async () => {
+  const saved = { ...shift, end: '24:00', availability: 'outside_hours' }
+  const fetchMock = mockWeek(draft)
+    .mockResolvedValueOnce(json(200, { availability: 'outside_hours' }))
+    .mockResolvedValueOnce(json(201, saved))
+  openRoster('manager')
+  await screen.findByText('No shifts assigned yet.')
+  openMondayEditor()
+  fireEvent.click(screen.getByRole('button', { name: 'Save shift' }))
+  expect(screen.getByRole('alert').textContent).toMatch(/Select a team member/)
+  enter('Team member', member.id)
+  enter('Start time', '24:00')
+  enter('End time', '24:00')
+  fireEvent.click(screen.getByRole('button', { name: 'Save shift' }))
+  expect(screen.getByRole('alert').textContent).toMatch(
+    /Only the end can be 24:00/,
+  )
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  enter('Start time', '09:00')
+  fireEvent.click(screen.getByRole('button', { name: 'Check availability' }))
+  const warning =
+    'Warning: Some or all of this shift falls outside available hours'
+  expect(await screen.findByText(warning)).toBeTruthy()
+  expect(fetchMock.mock.calls[3][0]).toMatch(/\/shifts\/availability$/)
+  fireEvent.click(screen.getByRole('button', { name: 'Save shift' }))
+  expect(await screen.findByText('Shift saved.')).toBeTruthy()
+  expect(screen.getByText(warning)).toBeTruthy()
+  expect(screen.getByText('09:00–24:00')).toBeTruthy()
+  expect(fetchMock).toHaveBeenLastCalledWith(
+    expect.stringMatching(/\/shifts$/),
+    expect.objectContaining({
+      method: 'POST',
+      credentials: 'include',
+      headers: expect.objectContaining({ 'X-Rostaroo-CSRF': '1' }),
+    }),
+  )
+})
+
+it('reloads a saved shift, preserves the editor after a conflict, then edits and deletes the shift', async () => {
+  const existing = { ...draft, shifts: [shift] }
+  const fetchMock = mockWeek(existing)
+    .mockResolvedValueOnce(
+      json(409, {
+        detail: 'This member already has an overlapping shift on that date.',
+      }),
+    )
+    .mockResolvedValueOnce(json(200, { ...shift, start: '10:00' }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  const confirm = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true)
+  openRoster()
+  expect(await screen.findByText('09:00–12:00')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Edit shift for/ }))
+  expect(screen.getByLabelText<HTMLInputElement>('Start time').value).toBe(
+    '09:00',
+  )
+  enter('Start time', '10:00')
+  fireEvent.click(screen.getByRole('button', { name: 'Save shift' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(
+    /overlapping shift/,
+  )
+  expect(screen.getByLabelText<HTMLInputElement>('Start time').value).toBe(
+    '10:00',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Save shift' }))
+  expect(await screen.findByText('10:00–12:00')).toBeTruthy()
+  expect(fetchMock.mock.calls[4][1]).toMatchObject({ method: 'PUT' })
+  fireEvent.click(screen.getByRole('button', { name: /Delete shift for/ }))
+  expect(screen.getByText('10:00–12:00')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Delete shift for/ }))
+  expect(await screen.findByText('Shift deleted.')).toBeTruthy()
+  expect(screen.getByText('No shifts assigned yet.')).toBeTruthy()
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(fetchMock.mock.calls[5][1]).toMatchObject({ method: 'DELETE' })
+})
+
+it('shows a loading error and retries the selected week', async () => {
+  const fetchMock = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(json(500, {}))
+    .mockResolvedValueOnce(json(200, [member]))
+    .mockResolvedValueOnce(json(200, []))
+    .mockResolvedValueOnce(json(200, [member]))
+  vi.stubGlobal('fetch', fetchMock)
+  openRoster()
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Something went wrong. Please try again.',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('No draft for this week.')).toBeTruthy()
+})
+
+it('keeps the draft control and requests out of the employee dashboard', () => {
+  const fetchMock = vi.fn<typeof globalThis.fetch>()
+  vi.stubGlobal('fetch', fetchMock)
+  render(
+    <OrganisationDashboard
+      organisation={{ ...organisation, role: 'employee' }}
+      onExpired={vi.fn()}
+    />,
+  )
+  expect(screen.queryByRole('button', { name: 'Weekly roster' })).toBeNull()
+  expect(fetchMock).not.toHaveBeenCalled()
+})

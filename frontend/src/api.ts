@@ -33,7 +33,7 @@ async function request<T>(
     body,
     signal,
   }: {
-    method?: 'GET' | 'POST' | 'PUT'
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
     body?: object
     signal?: AbortSignal
   } = {},
@@ -148,5 +148,72 @@ export const availabilityApi = {
     request<TeamAvailabilityMember[]>(
       `/organisations/${id}/availability/team`,
       { signal },
+    ),
+}
+
+export type RosterSummary = {
+  id: string
+  week_start_date: string
+  status: 'draft'
+  updated_at: string
+}
+export type ShiftInput = {
+  assigned_user_id: string
+  shift_date: string
+  start: string
+  end: string
+  note?: string
+}
+export type ShiftAvailability =
+  'not_submitted' | 'unavailable' | 'outside_hours' | 'within_hours'
+export type RosterShift = Omit<ShiftInput, 'note'> & {
+  id: string
+  assigned_email: string
+  availability: ShiftAvailability
+  note: string | null
+}
+export type RosterDetail = RosterSummary & { shifts: RosterShift[] }
+
+function rostersPath(orgId: string) {
+  return `/organisations/${orgId}/rosters`
+}
+
+export const rosterApi = {
+  week: (orgId: string, monday: string, signal?: AbortSignal) =>
+    request<RosterSummary[]>(
+      `${rostersPath(orgId)}?week_start_date=${monday}`,
+      { signal },
+    ),
+  detail: (orgId: string, rosterId: string, signal?: AbortSignal) =>
+    request<RosterDetail>(`${rostersPath(orgId)}/${rosterId}`, { signal }),
+  create: (orgId: string, monday: string) =>
+    request<RosterSummary>(rostersPath(orgId), {
+      method: 'POST',
+      body: { week_start_date: monday },
+    }),
+  saveShift: (
+    orgId: string,
+    rosterId: string,
+    shift: ShiftInput,
+    shiftId?: string,
+  ) =>
+    request<RosterShift>(
+      `${rostersPath(orgId)}/${rosterId}/shifts${shiftId ? `/${shiftId}` : ''}`,
+      {
+        method: shiftId ? 'PUT' : 'POST',
+        body: shift,
+      },
+    ),
+  removeShift: (orgId: string, rosterId: string, shiftId: string) =>
+    request<void>(`${rostersPath(orgId)}/${rosterId}/shifts/${shiftId}`, {
+      method: 'DELETE',
+    }),
+  checkAvailability: (orgId: string, rosterId: string, shift: ShiftInput) =>
+    request<{ availability: ShiftAvailability }>(
+      `${rostersPath(orgId)}/${rosterId}/shifts/availability`,
+      {
+        method: 'POST',
+        body: shift,
+      },
     ),
 }
