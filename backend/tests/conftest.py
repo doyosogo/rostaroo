@@ -42,11 +42,20 @@ def test_engine():
                 "availability_intervals",
                 "weekly_rosters",
                 "roster_shifts",
+                "time_off_requests",
             }
-            availability_only = expected - {"weekly_rosters", "roster_shifts"}
+            rosters_only = expected - {"time_off_requests"}
+            availability_only = rosters_only - {"weekly_rosters", "roster_shifts"}
             previous = availability_only - {"weekly_availability", "availability_intervals"}
             accounts_only = previous - {"organisation_invitations"}
-            if tables not in (set(), accounts_only, previous, availability_only, expected):
+            if tables not in (
+                set(),
+                accounts_only,
+                previous,
+                availability_only,
+                rosters_only,
+                expected,
+            ):
                 pytest.fail("The configured test database contains unexpected tables.")
             config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
             config.attributes["connection"] = connection

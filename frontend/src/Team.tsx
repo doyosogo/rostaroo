@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError, teamApi } from './api'
 import { MyAvailability, TeamAvailability } from './Availability'
 import { WeeklyRoster } from './Roster'
+import { MyTimeOff, TimeOffManagement } from './TimeOff'
 import { MyShifts } from './MyShifts'
 import type {
   CreatedInvitation,
@@ -33,6 +34,8 @@ export function OrganisationDashboard({
   const [showTeam, setShowTeam] = useState(false)
   const [showAvailability, setShowAvailability] = useState(false)
   const [showTeamAvailability, setShowTeamAvailability] = useState(false)
+  const [showTimeOff, setShowTimeOff] = useState(false)
+  const [showTimeOffRequests, setShowTimeOffRequests] = useState(false)
   const [showRoster, setShowRoster] = useState(false)
   const [showMyShifts, setShowMyShifts] = useState(false)
   const canManage = organisation.role !== 'employee'
@@ -65,6 +68,26 @@ export function OrganisationDashboard({
           </button>
         )}
         <div className="mt-5 flex flex-wrap gap-4">
+          <button
+            type="button"
+            className={linkClass}
+            aria-controls="my-time-off"
+            aria-expanded={showTimeOff}
+            onClick={() => setShowTimeOff(!showTimeOff)}
+          >
+            My time off
+          </button>
+          {canManage && (
+            <button
+              type="button"
+              className={linkClass}
+              aria-controls="time-off-requests"
+              aria-expanded={showTimeOffRequests}
+              onClick={() => setShowTimeOffRequests(!showTimeOffRequests)}
+            >
+              Time-off requests
+            </button>
+          )}
           <button
             type="button"
             className={linkClass}
@@ -111,6 +134,21 @@ export function OrganisationDashboard({
         <div id="weekly-roster" hidden={!showRoster}>
           {showRoster && (
             <WeeklyRoster
+              organisationId={organisation.id}
+              onExpired={onExpired}
+            />
+          )}
+        </div>
+      )}
+      <div id="my-time-off" hidden={!showTimeOff}>
+        {showTimeOff && (
+          <MyTimeOff organisationId={organisation.id} onExpired={onExpired} />
+        )}
+      </div>
+      {canManage && (
+        <div id="time-off-requests" hidden={!showTimeOffRequests}>
+          {showTimeOffRequests && (
+            <TimeOffManagement
               organisationId={organisation.id}
               onExpired={onExpired}
             />

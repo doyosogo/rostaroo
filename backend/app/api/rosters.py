@@ -21,6 +21,7 @@ from app.api.roster_schemas import (
 from app.api.security import DB, CurrentUser, TeamManagement, require_trusted_origin
 from app.models import Membership, RosterShift, User, WeeklyRoster
 from app.services.roster_availability import AvailabilityStatus, assess_availability, load_calendars
+from app.services.scheduling import has_approved_time_off, lock_scheduling_member
 
 router = APIRouter(prefix="/organisations/{organisation_id}/rosters", tags=["weekly rosters"])
 trusted_origin = [Depends(require_trusted_origin)]
@@ -270,6 +271,15 @@ def save_shift(
     db: Session, roster: WeeklyRoster, shift: RosterShift, payload: ShiftInput
 ) -> ShiftView:
     email = validate_assignment(db, roster, payload)
+    # Keep the roster lock for publication and then acquire the assignee's scheduling lock.
+    if lock_scheduling_member(db, roster.organisation_id, payload.assigned_user_id) is None:
+        raise HTTPException(422, "Select a current member of this organisation.")
+    if has_approved_time_off(
+        db, roster.organisation_id, payload.assigned_user_id, payload.shift_date
+    ):
+        raise HTTPException(
+            409, f"This member has approved time off on {payload.shift_date.isoformat()}."
+        )
     shift.assigned_user_id = payload.assigned_user_id
     shift.shift_date = payload.shift_date
     shift.start_minute = as_minutes(payload.start)

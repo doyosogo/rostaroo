@@ -668,3 +668,222 @@ def test_waiting_shift_write_rechecks_status_after_publication(
     finally:
         event.remove(test_engine, "before_cursor_execute", pause_before_write)
     assert published.json()["shifts"] == [{**shift, "availability": None}]
+
+
+def time_off(org):
+    return f"/api/organisations/{org}/time-off"
+
+
+def request_off(client, org, start=MONDAY, end=MONDAY, **extra):
+    return client.post(
+        f"{time_off(org)}/me",
+        json={"start_date": start, "end_date": end, **extra},
+        headers=HEADERS,
+    )
+
+
+def decide_off(client, org, request_id, status="approved", **extra):
+    return client.post(
+        f"{time_off(org)}/{request_id}/decision",
+        json={"status": status, **extra},
+        headers=HEADERS,
+    )
+
+
+@pytest.mark.parametrize(
+    "start,end,fields",
+    [
+        (TUESDAY, MONDAY, {}),
+        ("2030-02-30", "2030-03-01", {}),
+        (MONDAY, MONDAY, {"employee_note": "x" * 201}),
+        (MONDAY, MONDAY, {"user_id": "untrusted"}),
+    ],
+)
+def test_time_off_rejects_invalid_input(client, organisation, start, end, fields):
+    org, members = organisation
+    authenticate(client, members["employee"])
+    assert request_off(client, org, start, end, **fields).status_code == 422
+
+
+def test_time_off_lifecycle_overlap_and_history(client, organisation):
+    org, members = organisation
+    endpoint = time_off(org)
+    authenticate(client, members["employee"])
+    pending = request_off(client, org, MONDAY, TUESDAY, employee_note="  Synthetic travel  ")
+    assert pending.status_code == 201
+    row = pending.json()
+    assert row["status"] == "pending" and row["resolved_at"] is None
+    assert row["employee_note"] == "Synthetic travel"
+    assert client.get(f"{endpoint}/me/{row['id']}").json() == row
+    assert client.get(f"{endpoint}/me").json() == [row]
+    assert request_off(client, org, MONDAY, TUESDAY).status_code == 409
+    assert request_off(client, org, TUESDAY, "2030-01-09").status_code == 409
+    adjacent = request_off(client, org, "2030-01-09", "2030-01-09")
+    assert adjacent.status_code == 201
+    withdraw = f"{endpoint}/me/{adjacent.json()['id']}/withdraw"
+    assert client.post(withdraw, headers=HEADERS).json()["status"] == "withdrawn"
+    assert client.post(withdraw, headers=HEADERS).status_code == 409
+    retry = request_off(client, org, "2030-01-09", "2030-01-09")
+    assert retry.status_code == 201
+
+    authenticate(client, members["manager"])
+    assert decide_off(client, org, adjacent.json()["id"]).status_code == 409
+    declined = decide_off(
+        client, org, retry.json()["id"], "declined", manager_response="Synthetic decision"
+    )
+    assert declined.json()["manager_response"] == "Synthetic decision"
+    assert declined.json()["status"] == "declined"
+    assert decide_off(client, org, retry.json()["id"]).status_code == 409
+    approved = decide_off(client, org, row["id"])
+    assert approved.status_code == 200 and approved.json()["resolved_at"].endswith("Z")
+    assert decide_off(client, org, row["id"]).status_code == 409
+    assert client.get(endpoint, params={"status": "approved"}).json()[0]["id"] == row["id"]
+    authenticate(client, members["employee"])
+    assert request_off(client, org, TUESDAY, TUESDAY).status_code == 409
+    assert request_off(client, org, "2030-01-09", "2030-01-09").status_code == 201
+    assert client.post(f"{endpoint}/me/{row['id']}/withdraw", headers=HEADERS).status_code == 409
+
+
+def test_time_off_permissions_and_csrf(client, organisation, test_connection):
+    org, members = organisation
+    endpoint = time_off(org)
+    with Session(test_connection, join_transaction_mode="create_savepoint") as db:
+        _, outsider = seed_org(db, "owner")
+        db.commit()
+    assert client.get(f"{endpoint}/me").status_code == 401
+    assert request_off(client, org).status_code == 401
+    authenticate(client, members["manager"])
+    manager = request_off(client, org).json()
+    assert decide_off(client, org, manager["id"]).status_code == 403
+    authenticate(client, members["owner"])
+    owner = request_off(client, org).json()
+    assert decide_off(client, org, owner["id"]).status_code == 403
+    assert client.get(f"{endpoint}/me/{manager['id']}").status_code == 404
+    assert (
+        client.post(f"{endpoint}/me/{manager['id']}/withdraw", headers=HEADERS).status_code == 404
+    )
+    assert (
+        client.post(f"{endpoint}/{manager['id']}/decision", json={"status": "approved"}).status_code
+        == 403
+    )
+    assert [row["id"] for row in client.get(endpoint).json()] == [manager["id"]]
+    assert decide_off(client, org, manager["id"]).status_code == 200
+    authenticate(client, members["employee"])
+    assert client.get(endpoint).status_code == 403
+    assert decide_off(client, org, manager["id"]).status_code == 403
+    assert client.get(f"{endpoint}/me/{manager['id']}").status_code == 404
+    assert (
+        client.post(f"{endpoint}/me", json={"start_date": MONDAY, "end_date": MONDAY}).status_code
+        == 403
+    )
+    pending = request_off(client, org).json()
+    assert client.post(f"{endpoint}/me/{pending['id']}/withdraw").status_code == 403
+    authenticate(client, outsider["owner"])
+    assert client.get(endpoint).status_code == 404
+    assert client.get(f"{endpoint}/me/{pending['id']}").status_code == 404
+    assert decide_off(client, org, pending["id"]).status_code == 404
+
+
+@pytest.mark.parametrize("published_roster", [False, True])
+def test_approval_conflict_preserves_request_and_roster(client, draft, published_roster):
+    org, members, roster = draft
+    shift = add_for_publication(client, roster, members["employee"])
+    if published_roster:
+        assert publish(client, roster, ack=True).status_code == 200
+    before = client.get(roster).json()
+    authenticate(client, members["employee"])
+    request = request_off(client, org, "2030-01-06", TUESDAY).json()
+    authenticate(client, members["owner"])
+    conflict = decide_off(client, org, request["id"])
+    assert conflict.status_code == 409
+    assert MONDAY in conflict.json()["detail"]
+    assert ("read-only" if published_roster else "draft shifts") in conflict.json()["detail"]
+    assert client.get(roster).json() == before
+    assert client.get(time_off(org)).json()[0]["status"] == "pending"
+    if not published_roster:
+        assert client.delete(f"{roster}/shifts/{shift['id']}", headers=HEADERS).status_code == 204
+        assert decide_off(client, org, request["id"]).status_code == 200
+
+
+def test_approved_time_off_blocks_add_and_edit_but_preserves_publication(client, draft):
+    org, members, roster = draft
+    shift = add_for_publication(client, roster, members["employee"])
+    authenticate(client, members["employee"])
+    off = request_off(client, org, TUESDAY, "2030-01-09").json()
+    authenticate(client, members["manager"])
+    assert decide_off(client, org, off["id"]).status_code == 200
+    before = client.get(roster).json()
+    payload = shift_for(members["employee"], day=TUESDAY)
+    assert client.post(f"{roster}/shifts", json=payload, headers=HEADERS).status_code == 409
+    assert (
+        client.put(f"{roster}/shifts/{shift['id']}", json=payload, headers=HEADERS).status_code
+        == 409
+    )
+    assert client.get(roster).json() == before
+    assert publish(client, roster, ack=True).status_code == 200
+
+
+@pytest.mark.parametrize("race", ["approval_first", "assignment_first", "two_decisions"])
+def test_time_off_concurrent_transactions(test_engine, committed_draft, race):
+    members, roster, _ = committed_draft
+    org = UUID(roster.split("/")[3])
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["employee"])
+        off = request_off(client, org, TUESDAY, TUESDAY).json()
+
+    first_holds_lock = Event()
+    second_reached_lock = Event()
+    release = Event()
+    first_statement = (
+        "INSERT INTO roster_shifts" if race == "assignment_first" else "UPDATE time_off_requests"
+    )
+
+    def pause(conn, cursor, statement, params, context, executemany):
+        if statement.startswith(first_statement) and not first_holds_lock.is_set():
+            first_holds_lock.set()
+            assert release.wait(timeout=10)
+        elif (
+            first_holds_lock.is_set()
+            and "organisation_memberships" in statement
+            and "FOR NO KEY UPDATE" in statement
+        ):
+            second_reached_lock.set()
+
+    def act(operation):
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members["owner" if operation == "approved" else "manager"])
+            if operation == "shift":
+                return client.post(
+                    f"{roster}/shifts",
+                    json=shift_for(members["employee"], day=TUESDAY),
+                    headers=HEADERS,
+                )
+            return decide_off(client, org, off["id"], operation)
+
+    first, second = {
+        "approval_first": ("approved", "shift"),
+        "assignment_first": ("shift", "approved"),
+        "two_decisions": ("approved", "declined"),
+    }[race]
+    event.listen(test_engine, "before_cursor_execute", pause)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winner = pool.submit(act, first)
+            try:
+                assert first_holds_lock.wait(timeout=5)
+                blocked = pool.submit(act, second)
+                assert second_reached_lock.wait(timeout=5)
+            finally:
+                release.set()
+            assert winner.result(timeout=10).status_code == (201 if first == "shift" else 200)
+            assert blocked.result(timeout=10).status_code == 409
+    finally:
+        event.remove(test_engine, "before_cursor_execute", pause)
+
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["employee"])
+        assert client.get(f"{time_off(org)}/me/{off['id']}").json()["status"] == (
+            "pending" if first == "shift" else "approved"
+        )
+        authenticate(client, members["owner"])
+        assert len(client.get(roster).json()["shifts"]) == (2 if first == "shift" else 1)

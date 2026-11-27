@@ -2,11 +2,11 @@
 
 Rostaroo is a workforce management application for Australian hospitality, starting with cafés, restaurants and small businesses in Adelaide, South Australia. Owners and managers will be able to organise their teams and publish weekly rosters. Employees will be able to see upcoming shifts and manage their availability and requests.
 
-## Milestone 06 · Roster publication and personal schedules
+## Milestone 07 · Time-off requests and approvals
 
 Owners can register, create an organisation and manage their team. Owners and managers can see the team directory and issue or revoke invitations within their permissions. Invited employees and managers can sign in with the invited email, accept a one-time code and see their organisation membership. The health endpoint still runs without PostgreSQL.
 
-Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Published-roster corrections, notifications, leave, shift swaps, payroll, time tracking and staff removal are future work.
+Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Members can also request full-day time off, and authorised reviewers can decide requests. Published-roster corrections, notifications, shift swaps, payroll, time tracking and staff removal are future work.
 
 ## Stack and layout
 
@@ -99,7 +99,7 @@ docker compose ps db
 
 The database is published on `127.0.0.1` and stores data in the `postgres_data` named volume. Compose reports health using `pg_isready`. Initialisation variables apply when the volume is first created. Editing them later requires coordinating changes with the database inside the existing volume.
 
-Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
+Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Revision `0006_time_off` adds the time-off request table and its constraints. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
 
 ### Verify the live database from Terminal 2
 
@@ -137,7 +137,7 @@ PY
 )
 ```
 
-`alembic current` checks the database's revision state without applying migrations. Expect revision `0005_roster_publication (head)` when you run `alembic current` without output redirection.
+`alembic current` checks the database's revision state without applying migrations. Expect revision `0006_time_off (head)` when you run `alembic current` without output redirection.
 
 ## Authentication and organisation access
 
@@ -309,7 +309,39 @@ Shift creation, editing and deletion take the same row lock before checking whet
 6. As the owner or manager, open **Publish roster**, review the whole week and the assigned-shift count, acknowledge any warnings, and choose **Confirm publication**. A published calendar is read-only.
 7. In the employee session, choose **Refresh shifts** and check the assigned hours and note. A colleague with no assignments should still see an empty week.
 
-Review a roster carefully before publishing. Published-roster corrections, unpublishing and notification delivery are future work. Rostering does not account for leave, public holidays, date-specific availability or payroll, and does not evaluate employment awards.
+Review a roster carefully before publishing. Published-roster corrections, unpublishing and notification delivery are future work. Rostering checks approved time off. Public holidays, date-specific availability exceptions, payroll and employment awards are outside the app’s scope.
+
+## Full-day time off
+
+Any member can use **My time off** to request an inclusive range of Adelaide calendar dates, see their history and withdraw a pending request. A same-day request covers one full day. Optional request and decision notes are limited to 200 characters. Keep notes operational and avoid medical or sensitive information.
+
+Requests start **Pending**. The only transitions are **Approved**, **Declined** and **Withdrawn** from Pending. Approved and declined decisions are final, and only the requester can withdraw a pending request. Managers can review employee requests. Owners can review employee and manager requests. Nobody can decide their own request, so owners can submit or withdraw but have no reviewer under the current rules.
+
+| Endpoint under `/api/organisations/{id}/time-off` | Purpose |
+| --- | --- |
+| `POST /me` | Submit `start_date`, `end_date` and optional `employee_note` |
+| `GET /me` or `GET /me/{request_id}` | Read the signed-in member’s history or one request |
+| `POST /me/{request_id}/withdraw` | Withdraw a pending personal request |
+| `GET /` | Review permitted requests. Filter with `status` or use `upcoming=true` for approved requests ending today or later in Adelaide |
+| `POST /{request_id}/decision` | Send `status` of `approved` or `declined` and optional `manager_response` |
+
+The table references the requester’s organisation membership and stores UTC audit and resolution timestamps. A PostgreSQL exclusion constraint prevents overlapping inclusive ranges among pending and approved requests for the same member. Declined and withdrawn requests remain visible in history and their dates can be requested again.
+
+### Scheduling conflicts and concurrency
+
+An approval checks both draft and published assignments for every requested date. Any conflict returns HTTP 409 with the affected dates and roster states and leaves the request pending. Remove or reassign conflicting draft shifts and retry. A published-shift conflict requires a future amendment feature. Time-off approval never changes an existing assignment. Adding or editing a shift on approved time off also returns 409.
+
+Shift writes lock the roster first, preserving the publication guard, and then lock the assignee’s membership. Decisions lock the requester’s membership before locking their request and checking for assignments. The approval query reads existing shifts without acquiring a roster lock, so a shift write and approval cannot pass each other or form a lock cycle. A concurrent draft shift removal can be followed by a fresh approval attempt if the earlier check still saw it.
+
+### Local walkthrough
+
+1. Apply `alembic upgrade head` and start both apps using the commands above.
+2. Use a synthetic employee account to submit a date range. Verify it appears as Pending. As an owner or manager, open **Time-off requests**, approve it and verify the employee sees Approved.
+3. Try drafting a shift for that employee on an approved date and confirm the conflict. Then submit a new request covering an existing assignment and confirm that approval is blocked.
+4. Remove a conflicting draft shift and retry approval. Repeat with a published assignment to see the read-only warning.
+5. Submit another request, decline it as the reviewer, and withdraw a separate pending request as its requester.
+
+Time off does not modify recurring availability. It records date-specific scheduling decisions. Rostaroo does not calculate leave entitlements, public holidays, award compliance, payroll or legally defined employment benefits.
 
 ## Tests and checks
 

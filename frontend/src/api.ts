@@ -255,3 +255,61 @@ export function fetchMyShifts(
     { signal },
   )
 }
+
+export type TimeOffStatus = 'pending' | 'approved' | 'declined' | 'withdrawn'
+export type TimeOffRequest = {
+  id: string
+  start_date: string
+  end_date: string
+  status: TimeOffStatus
+  employee_note: string | null
+  manager_response: string | null
+  created_at: string
+  resolved_at: string | null
+}
+export type TimeOffReview = TimeOffRequest & {
+  requester_email: string
+  requester_role: Organisation['role']
+}
+
+function timeOffPath(org: string) {
+  return `/organisations/${org}/time-off`
+}
+
+export const timeOffApi = {
+  own: (org: string, signal: AbortSignal) =>
+    request<TimeOffRequest[]>(`${timeOffPath(org)}/me`, { signal }),
+  submit: (
+    org: string,
+    body: { start_date: string; end_date: string; employee_note: string },
+  ) =>
+    request<TimeOffRequest>(`${timeOffPath(org)}/me`, { method: 'POST', body }),
+  withdraw: (org: string, id: string) =>
+    request<TimeOffRequest>(`${timeOffPath(org)}/me/${id}/withdraw`, {
+      method: 'POST',
+    }),
+  review: (
+    org: string,
+    filter: TimeOffStatus | 'all' | 'upcoming',
+    signal: AbortSignal,
+  ) =>
+    request<TimeOffReview[]>(
+      timeOffPath(org) +
+        (filter === 'all'
+          ? ''
+          : filter === 'upcoming'
+            ? '?upcoming=true'
+            : `?status=${filter}`),
+      { signal },
+    ),
+  decide: (
+    org: string,
+    id: string,
+    status: 'approved' | 'declined',
+    response: string,
+  ) =>
+    request<TimeOffRequest>(`${timeOffPath(org)}/${id}/decision`, {
+      method: 'POST',
+      body: { status, manager_response: response },
+    }),
+}

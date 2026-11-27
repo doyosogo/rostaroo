@@ -2,6 +2,7 @@ from app.models.accounts import AuthSession, Membership, Organisation, User
 from app.models.availability import AvailabilityInterval, WeeklyAvailability
 from app.models.invitations import OrganisationInvitation
 from app.models.rosters import RosterShift, WeeklyRoster
+from app.models.time_off import TimeOffRequest
 
 __all__ = [
     "AuthSession",
@@ -10,6 +11,7 @@ __all__ = [
     "Organisation",
     "OrganisationInvitation",
     "RosterShift",
+    "TimeOffRequest",
     "User",
     "WeeklyAvailability",
     "WeeklyRoster",
