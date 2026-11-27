@@ -9,57 +9,21 @@ import type {
   TeamMember,
 } from './api'
 import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
+import {
+  addDays,
+  calendarDate,
+  currentMonday,
+  dateFormat,
+  weekdays,
+  yearDateFormat,
+} from './rosterDates'
 
-const dateFormat = new Intl.DateTimeFormat('en-AU', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-})
-const yearDateFormat = new Intl.DateTimeFormat('en-AU', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
-const adelaideCalendar = new Intl.DateTimeFormat('en-AU', {
-  timeZone: 'Australia/Adelaide',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-const weekdays = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-]
 const wallTime = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/u
 const availabilityText: Record<ShiftAvailability, string> = {
   not_submitted: 'Availability not submitted',
   unavailable: 'Unavailable on this day',
   outside_hours: 'Some or all of this shift falls outside available hours',
   within_hours: 'Within available hours',
-}
-
-// UTC is only a calendar arithmetic tool here. Shift hours stay Adelaide wall-clock values.
-function calendarDate(day: string) {
-  return new Date(`${day}T00:00:00Z`)
-}
-
-function addDays(day: string, count: number) {
-  const date = calendarDate(day)
-  date.setUTCDate(date.getUTCDate() + count)
-  return date.toISOString().slice(0, 10)
-}
-
-function currentMonday() {
-  const parts = adelaideCalendar.formatToParts(new Date())
-  const part = (type: string) => parts.find((item) => item.type === type)?.value
-  const today = `${part('year')}-${part('month')}-${part('day')}`
-  return addDays(today, -((calendarDate(today).getUTCDay() + 6) % 7))
 }
 
 function AvailabilityMessage({
@@ -75,6 +39,12 @@ function AvailabilityMessage({
     </p>
   )
 }
+
+const publicationDate = new Intl.DateTimeFormat('en-AU', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Australia/Adelaide',
+})
 
 type Editor = { date: string; shift?: RosterShift }
 type LoadedWeek = { roster: RosterDetail | null; members: TeamMember[] }
@@ -94,6 +64,17 @@ export function WeeklyRoster({
   const [busy, setBusy] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [feedback, setFeedback] = useState('')
+  const [reviewing, setReviewing] = useState(false)
+  const [acknowledged, setAcknowledged] = useState(false)
+  const roster = week?.roster
+  const draft = roster?.status === 'draft'
+  const warnings =
+    reviewing && draft
+      ? roster.shifts.filter(
+          (shift) =>
+            shift.availability && shift.availability !== 'within_hours',
+        )
+      : []
   const days = weekdays.map((_, index) => addDays(monday, index))
   const sunday = days[6]
 
@@ -126,6 +107,7 @@ export function WeeklyRoster({
     setLoadError('')
     setActionError('')
     setEditor(null)
+    setReviewing(false)
     setFeedback('')
     setMonday(next)
   }
@@ -150,6 +132,52 @@ export function WeeklyRoster({
     }
   }
 
+  async function reviewPublication() {
+    if (!roster || !draft) return
+    setBusy(true)
+    setReviewing(false)
+    setActionError('')
+    setFeedback('')
+    setAcknowledged(false)
+    try {
+      const latest = await rosterApi.detail(organisationId, roster.id)
+      setWeek((current) => current && { ...current, roster: latest })
+      setEditor(null)
+      setReviewing(latest.status === 'draft')
+    } catch (cause) {
+      handleError(cause)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function publish() {
+    if (
+      !roster ||
+      !draft ||
+      !reviewing ||
+      (warnings.length > 0 && !acknowledged)
+    )
+      return
+    setBusy(true)
+    setActionError('')
+    try {
+      const published = await rosterApi.publish(
+        organisationId,
+        roster.id,
+        acknowledged,
+        roster.updated_at,
+      )
+      setWeek((current) => current && { ...current, roster: published })
+      setReviewing(false)
+      setFeedback('Roster published.')
+    } catch (cause) {
+      handleError(cause)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function openEditor(next: Editor) {
     setActionError('')
     setFeedback('')
@@ -157,7 +185,7 @@ export function WeeklyRoster({
   }
 
   async function saveShift(payload: ShiftInput) {
-    if (!week?.roster || !editor) return
+    if (!week?.roster || !draft || !editor) return
     setBusy(true)
     setActionError('')
     try {
@@ -190,7 +218,8 @@ export function WeeklyRoster({
   }
 
   async function removeShift(shift: RosterShift) {
-    if (!week?.roster || !window.confirm('Delete this draft shift?')) return
+    if (!week?.roster || !draft || !window.confirm('Delete this draft shift?'))
+      return
     setBusy(true)
     setActionError('')
     setFeedback('')
@@ -232,7 +261,7 @@ export function WeeklyRoster({
         </div>
         {week?.roster && (
           <p className="rounded-full bg-[#dce8dc] px-3 py-2 text-sm font-semibold text-[#244c3e]">
-            Draft · Not published
+            {draft ? 'Draft · Not published' : 'Published'}
           </p>
         )}
       </header>
@@ -296,7 +325,107 @@ export function WeeklyRoster({
           {actionError}
         </p>
       )}
-      {week?.roster && editor && (
+      {roster && !draft && (
+        <p className="rounded-xl border border-[#cbd8cc] bg-white p-3">
+          Published
+          {roster.published_at
+            ? ` on ${publicationDate.format(new Date(roster.published_at))} Adelaide time`
+            : ''}
+          {roster.publisher_email ? ` by ${roster.publisher_email}` : ''}.
+          Published rosters are read-only.
+        </p>
+      )}
+      {draft && !reviewing && (
+        <button
+          className={buttonClass}
+          disabled={busy || editor !== null}
+          onClick={() => void reviewPublication()}
+        >
+          Publish roster
+        </button>
+      )}
+      {draft && reviewing && (
+        <section
+          aria-labelledby="publication-title"
+          className="space-y-3 rounded-xl border border-[#cbd8cc] bg-white p-4"
+        >
+          <h3 id="publication-title" className="font-serif text-2xl">
+            Review publication
+          </h3>
+          <p>
+            {roster.shifts.length} assigned{' '}
+            {roster.shifts.length === 1 ? 'shift' : 'shifts'}
+          </p>
+          <p>
+            Publishing makes assigned shifts visible to employees. Published
+            rosters are read-only. Review the full week before confirming.
+          </p>
+          {roster.shifts.length === 0 && (
+            <p>Add at least one shift before publishing.</p>
+          )}
+          {warnings.length > 0 && (
+            <>
+              <h4 className="font-semibold">Availability warnings</h4>
+              <ul className="space-y-2">
+                {warnings.map((shift) => (
+                  <li key={shift.id}>
+                    <p className="break-words">
+                      {shift.assigned_email} ·{' '}
+                      {dateFormat.format(calendarDate(shift.shift_date))} ·{' '}
+                      {shift.start}–{shift.end}
+                    </p>
+                    {shift.availability && (
+                      <AvailabilityMessage availability={shift.availability} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={acknowledged}
+                  disabled={busy}
+                  onChange={(event) => setAcknowledged(event.target.checked)}
+                />
+                I acknowledge the availability warnings.
+              </label>
+            </>
+          )}
+          <div className="flex flex-wrap gap-3">
+            <button
+              className={buttonClass}
+              disabled={
+                busy ||
+                !roster.shifts.length ||
+                (warnings.length > 0 && !acknowledged)
+              }
+              onClick={() => void publish()}
+            >
+              {busy ? 'Publishing…' : 'Confirm publication'}
+            </button>
+            <button
+              className={linkClass}
+              disabled={busy}
+              onClick={() => {
+                setReviewing(false)
+                setActionError('')
+              }}
+            >
+              Cancel publication
+            </button>
+            {actionError && (
+              <button
+                className={linkClass}
+                disabled={busy}
+                onClick={() => void reviewPublication()}
+              >
+                Review latest draft
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+      {draft && week?.roster && editor && (
         <ShiftEditor
           key={editor.shift?.id ?? editor.date}
           editor={editor}
@@ -343,10 +472,10 @@ export function WeeklyRoster({
                   {dateFormat.format(calendarDate(day))}
                 </time>
               </h3>
-              {week?.roster && (
+              {draft && week && (
                 <button
                   className={linkClass}
-                  disabled={busy || week.members.length === 0}
+                  disabled={busy || reviewing || week.members.length === 0}
                   aria-label={`Add shift for ${weekdays[index]}`}
                   onClick={() => openEditor({ date: day })}
                 >
@@ -367,25 +496,29 @@ export function WeeklyRoster({
                     </p>
                     <p className="break-all">{shift.assigned_email}</p>
                     {shift.note && <p className="break-words">{shift.note}</p>}
-                    <AvailabilityMessage availability={shift.availability} />
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className={linkClass}
-                        disabled={busy}
-                        onClick={() => openEditor({ date: day, shift })}
-                        aria-label={`Edit shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className={linkClass}
-                        disabled={busy}
-                        onClick={() => void removeShift(shift)}
-                        aria-label={`Delete shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
-                      >
-                        Delete
-                      </button>
-                    </div>
+                    {shift.availability && (
+                      <AvailabilityMessage availability={shift.availability} />
+                    )}
+                    {draft && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          className={linkClass}
+                          disabled={busy || reviewing}
+                          onClick={() => openEditor({ date: day, shift })}
+                          aria-label={`Edit shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className={linkClass}
+                          disabled={busy || reviewing}
+                          onClick={() => void removeShift(shift)}
+                          aria-label={`Delete shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -557,7 +690,8 @@ function ShiftEditor({
           </label>
         </fieldset>
         <p className="mt-2 text-sm text-[#40564c]">
-          Use Adelaide local time. The end may be 24:00 for midnight.
+          Use Adelaide local time. The end may be 24:00 for midnight. The
+          assigned member can read the note after publication.
         </p>
         {availability && (
           <div role="status" className="mt-2">

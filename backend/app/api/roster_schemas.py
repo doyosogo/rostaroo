@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.api.availability_schemas import TimeInterval
 from app.api.schemas import trimmed
@@ -45,18 +45,42 @@ class RosterSummary(BaseModel):
 
     id: UUID
     week_start_date: date
-    status: Literal["draft"]
+    status: Literal["draft", "published"]
     updated_at: datetime
+    published_at: datetime | None
+    published_by_user_id: UUID | None
 
 
 class ShiftAvailability(BaseModel):
     availability: AvailabilityStatus
 
 
-class ShiftView(ShiftInput, ShiftAvailability):
+class ShiftView(ShiftInput):
     id: UUID
     assigned_email: str
+    availability: AvailabilityStatus | None
 
 
 class RosterView(RosterSummary):
     shifts: list[ShiftView]
+    publisher_email: str | None
+
+
+class PublicationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    acknowledge_warnings: Annotated[bool, Field(strict=True)] = False
+    reviewed_updated_at: AwareDatetime | None = None
+
+
+class PersonalShift(BaseModel):
+    id: UUID
+    shift_date: date
+    start: str
+    end: str
+    note: str | None
+
+
+class PersonalSchedule(BaseModel):
+    week_start_date: date
+    shifts: list[PersonalShift]

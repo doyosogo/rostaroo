@@ -2,11 +2,11 @@
 
 Rostaroo is a workforce management application for Australian hospitality, starting with cafés, restaurants and small businesses in Adelaide, South Australia. Owners and managers will be able to organise their teams and publish weekly rosters. Employees will be able to see upcoming shifts and manage their availability and requests.
 
-## Milestone 05 · Draft weekly rosters
+## Milestone 06 · Roster publication and personal schedules
 
 Owners can register, create an organisation and manage their team. Owners and managers can see the team directory and issue or revoke invitations within their permissions. Invited employees and managers can sign in with the invited email, accept a one-time code and see their organisation membership. The health endpoint still runs without PostgreSQL.
 
-Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Publication, employee-facing published schedules, leave, shift swaps, payroll, time tracking and staff removal are future work.
+Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Published-roster corrections, notifications, leave, shift swaps, payroll, time tracking and staff removal are future work.
 
 ## Stack and layout
 
@@ -99,7 +99,7 @@ docker compose ps db
 
 The database is published on `127.0.0.1` and stores data in the `postgres_data` named volume. Compose reports health using `pg_isready`. Initialisation variables apply when the volume is first created. Editing them later requires coordinating changes with the database inside the existing volume.
 
-Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading a revision removes the tables and data that revision added.
+Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
 
 ### Verify the live database from Terminal 2
 
@@ -137,7 +137,7 @@ PY
 )
 ```
 
-`alembic current` checks the database's revision state without applying migrations. Expect revision `0004_draft_rosters (head)` when you run `alembic current` without output redirection.
+`alembic current` checks the database's revision state without applying migrations. Expect revision `0005_roster_publication (head)` when you run `alembic current` without output redirection.
 
 ## Authentication and organisation access
 
@@ -265,41 +265,51 @@ A submitted day with `"intervals": []` is explicitly unavailable. An unsubmitted
 
 Recurring availability does not account for time off, public holidays, date-specific exceptions or existing scheduled shifts. The feature does not assess awards, employment requirements or payroll. An ordinary member can update only their own preference.
 
-## Draft weekly rosters
+## Weekly rosters and publication
 
-Owners and managers can open **Weekly roster**, select a Monday-to-Sunday week, and create or open its draft. A shift assigns one current organisation member to one date, with an optional note of up to 200 characters. Drafts stay private to organisation owners and managers. Publication and an employee-facing schedule are planned features.
+Owners and managers can open **Weekly roster**, select a Monday-to-Sunday week, and create or open its draft. A shift assigns one current organisation member to one date, with an optional note of up to 200 characters. Drafts stay private to organisation owners and managers. Published rosters are read-only, and assigned shifts become visible in each member’s **My shifts** view.
 
 | Endpoint | Behaviour |
 | --- | --- |
-| `GET /api/organisations/{id}/rosters` | List draft summaries. Optionally filter by a Monday with `week_start_date=YYYY-MM-DD` |
-| `POST /api/organisations/{id}/rosters` | Create the draft for `week_start_date`. Returns 201 for a new draft or 200 with the existing draft |
-| `GET /api/organisations/{id}/rosters/{roster_id}` | Retrieve the draft and its ordered shifts with availability status |
+| `GET /api/organisations/{id}/rosters` | List draft and published summaries. Optionally filter by a Monday with `week_start_date=YYYY-MM-DD` |
+| `POST /api/organisations/{id}/rosters` | Create the draft for `week_start_date`. Returns 201 for a new draft or 200 with the existing roster in either state |
+| `GET /api/organisations/{id}/rosters/{roster_id}` | Retrieve the roster and its ordered shifts. Drafts include current availability status |
 | `POST /api/organisations/{id}/rosters/{roster_id}/shifts` | Create an assignment |
 | `POST /api/organisations/{id}/rosters/{roster_id}/shifts/availability` | Preview the current availability status for a proposed assignment without saving it |
 | `PUT /api/organisations/{id}/rosters/{roster_id}/shifts/{shift_id}` | Replace an assignment's editable fields |
 | `DELETE /api/organisations/{id}/rosters/{roster_id}/shifts/{shift_id}` | Delete a draft assignment |
+| `POST /api/organisations/{id}/rosters/{roster_id}/publish` | Publish a non-empty draft. Send `acknowledge_warnings: true` when warnings exist. A repeat returns the existing publication with HTTP 200 |
+| `GET /api/organisations/{id}/my-shifts?week_start_date=YYYY-MM-DD` | Return only the signed-in member's own published assignments for the selected Monday-start week |
 
-The owner or manager must belong to the organisation on every route. The backend validates the roster and shift IDs within the requested organisation. Cookie authentication, the trusted origin and the existing CSRF header protect writes. During this milestone, a current membership row is the definition of active membership.
+Management routes require an owner or manager of the organisation. My Shifts is available to any authenticated member of that organisation. Its query uses the signed-in user ID and only includes published assignments for that user. A week with no matching assignments returns an empty list, including when there is a draft or the member has no assignments in a published roster. The backend validates the roster and shift IDs within the requested organisation. Cookie authentication, the trusted origin and the existing CSRF header protect writes. During this milestone, a current membership row is the definition of active membership.
 
 ### Dates, times and constraints
 
-`weekly_rosters` stores a unique organisation and Monday pair, its creator, draft status and UTC audit timestamps. `roster_shifts` links to that draft's organisation and week through a composite foreign key, and uses a second composite foreign key for its assigned membership. Carrying both keys on a shift lets PostgreSQL enforce organisation membership and the seven-day date window. A range exclusion constraint prevents overlapping shifts for one member on the same date. Adjacent shifts are accepted. Concurrent create requests use the unique organisation and week constraint, while concurrent edits to the same draft wait on its row lock.
+`weekly_rosters` stores a unique organisation and Monday pair, its creator, status and UTC audit timestamps. `roster_shifts` links to that draft's organisation and week through a composite foreign key, and uses a second composite foreign key for its assigned membership. Carrying both keys on a shift lets PostgreSQL enforce organisation membership and the seven-day date window. A range exclusion constraint prevents overlapping shifts for one member on the same date. Adjacent shifts are accepted. Concurrent create requests use the unique organisation and week constraint, while concurrent edits to the same draft wait on its row lock.
 
 Shift times are Adelaide local wall-clock minutes, like availability. A shift starts and ends within one calendar date. The end must follow the start, and `24:00` is only an ending boundary for that date. Use `00:00` on the next date for a separate shift. Overnight shifts are unsupported as a single assignment. Daylight-saving gaps and repeated hours are treated as wall-clock labels. Rostaroo does not resolve them to instants or calculate elapsed paid hours.
 
 ### Advisory availability
 
-The server checks the assigned member's current weekly availability for the shift's weekday. It distinguishes not submitted, unavailable for the day, some or all of the shift outside the available hours, and fully covered. Adjacent availability intervals count as continuous coverage. Warnings are recalculated from the current template on roster reload. An availability warning allows the save. An overlapping assignment returns HTTP 409 and leaves earlier shifts intact.
+The server checks the assigned member's current weekly availability for the shift's weekday. It distinguishes not submitted, unavailable for the day, some or all of the shift outside the available hours, and fully covered. Adjacent availability intervals count as continuous coverage. Draft warnings are recalculated from the current template on roster reload and again at publication. Published calendars show the assignments and publication details. An availability warning allows the save. An overlapping assignment returns HTTP 409 and leaves earlier shifts intact.
 
-### Local draft roster walkthrough
+### Publication and concurrent edits
+
+Only a draft can transition to published. The API locks the roster row, checks that the draft contains at least one assignment, and rechecks advisory availability. Existing shift foreign keys, dates and overlap constraints continue to apply. The review UI sends the draft's observed `updated_at` as `reviewed_updated_at`, so a shift edit after review requires a fresh review. The API then writes the status, publisher and UTC publication timestamp in one transaction without changing any shifts.
+
+Shift creation, editing and deletion take the same row lock before checking whether writes are allowed. If a shift request was waiting when publication committed, it sees the published status and returns HTTP 409. An already published roster returns its existing result on a publication retry. Employees see assignments through one query filtered to their membership and published status.
+
+### Local publication walkthrough
 
 1. Start PostgreSQL, apply the migration with `alembic upgrade head` and start the frontend and API using the commands above.
 2. Create a synthetic organisation and invite a synthetic employee. Sign in as the employee and save Monday availability such as 09:00–14:00.
 3. Sign in as the owner, open **Weekly roster** and create a draft. Add a Monday shift from 09:00 to 12:00. Reopen that week after refreshing to confirm persistence.
 4. Try a second Monday shift from 11:00 to 13:00 for the same member and check the overlap error. Then use **Check availability** for a non-overlapping shift outside the submitted hours and confirm the warning still permits saving.
-5. Edit one assignment, delete another, and verify that the employee has no draft roster control.
+5. In a separate employee session, open **My shifts** for that week and check that its draft assignments are absent.
+6. As the owner or manager, open **Publish roster**, review the whole week and the assigned-shift count, acknowledge any warnings, and choose **Confirm publication**. A published calendar is read-only.
+7. In the employee session, choose **Refresh shifts** and check the assigned hours and note. A colleague with no assignments should still see an empty week.
 
-Weekly drafts do not account for leave, public holidays, date-specific availability or payroll, and do not evaluate employment awards.
+Review a roster carefully before publishing. Published-roster corrections, unpublishing and notification delivery are future work. Rostering does not account for leave, public holidays, date-specific availability or payroll, and does not evaluate employment awards.
 
 ## Tests and checks
 

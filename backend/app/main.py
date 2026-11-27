@@ -9,6 +9,7 @@ from app.api.health import router as health_router
 from app.api.invitations import router as invitations_router
 from app.api.organisations import router as organisations_router
 from app.api.rosters import router as rosters_router
+from app.api.schedules import router as schedules_router
 from app.api.security import CSRF_HEADER
 from app.core.config import get_settings
 
@@ -26,6 +27,7 @@ app.include_router(organisations_router, prefix="/api")
 app.include_router(invitations_router, prefix="/api")
 app.include_router(availability_router, prefix="/api")
 app.include_router(rosters_router, prefix="/api")
+app.include_router(schedules_router, prefix="/api")
 
 
 @app.exception_handler(RequestValidationError)

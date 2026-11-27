@@ -1,11 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
-from threading import Barrier
+from datetime import UTC, date, datetime
+from threading import Barrier, Event
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -404,3 +404,267 @@ def test_simultaneous_open_and_conflicting_shift_assignments(test_engine):
             db.execute(delete(WeeklyRoster).where(WeeklyRoster.organisation_id == org_id))
             db.execute(delete(Organisation).where(Organisation.id == org_id))
             db.execute(delete(User).where(User.id.in_([member[0] for member in members.values()])))
+
+
+def publish(client, roster, *, ack=False, reviewed=None, headers=HEADERS):
+    payload = {"acknowledge_warnings": ack}
+    if reviewed is not None:
+        payload["reviewed_updated_at"] = reviewed
+    return client.post(f"{roster}/publish", json=payload, headers=headers)
+
+
+def add_for_publication(client, roster, member):
+    result = client.post(
+        f"{roster}/shifts", json=shift_for(member, note="Synthetic opening duty"), headers=HEADERS
+    )
+    assert result.status_code == 201
+    return result.json()
+
+
+@pytest.mark.parametrize("publisher", ["owner", "manager"])
+def test_publish_without_warnings_records_metadata_and_keeps_shifts(
+    client, draft, test_connection, publisher
+):
+    org, members, roster = draft
+    employee = members["employee"]
+    authenticate(client, employee)
+    week = {
+        "days": [
+            {"weekday": day, "intervals": [{"start": "09:00", "end": "14:00"}] if day == 1 else []}
+            for day in range(1, 8)
+        ]
+    }
+    assert (
+        client.put(
+            f"/api/organisations/{org}/availability/me", json=week, headers=HEADERS
+        ).status_code
+        == 200
+    )
+    authenticate(client, members[publisher])
+    original_shift = add_for_publication(client, roster, employee)
+    assert original_shift["availability"] == "within_hours"
+    persisted = select(RosterShift.__table__).where(RosterShift.id == UUID(original_shift["id"]))
+    before = test_connection.execute(persisted).one()
+    revised = client.get(roster).json()["updated_at"]
+    result = publish(client, roster, reviewed=revised)
+    assert result.status_code == 200
+    body = result.json()
+    assert body["status"] == "published"
+    assert body["published_at"].endswith("Z")
+    assert body["published_by_user_id"] == str(members[publisher][0])
+    assert body["publisher_email"].endswith("@example.com")
+    assert body["shifts"] == [{**original_shift, "availability": None}]
+    assert test_connection.execute(persisted).one() == before
+    row = test_connection.execute(
+        select(WeeklyRoster.__table__).where(WeeklyRoster.id == UUID(body["id"]))
+    ).one()
+    assert row.published_by_user_id == members[publisher][0]
+    assert row.published_at == datetime.fromisoformat(body["published_at"])
+    assert client.get(roster).json() == body
+    assert (
+        client.get(rosters(org), params={"week_start_date": MONDAY}).json()[0]["status"]
+        == "published"
+    )
+    assert create(client, org).json()["status"] == "published"
+
+    authenticate(client, members["manager" if publisher == "owner" else "owner"])
+    assert publish(client, roster).json() == body
+
+
+def test_publication_permissions_empty_drafts_and_acknowledgement(client, draft, test_connection):
+    org, members, roster = draft
+    assert publish(client, roster, ack=True).status_code == 409
+    client.cookies.clear()
+    assert publish(client, roster).status_code == 401
+    authenticate(client, members["employee"])
+    assert publish(client, roster).status_code == 403
+    with Session(test_connection, join_transaction_mode="create_savepoint") as db:
+        other, outsider = seed_org(db, "owner")
+        db.commit()
+    authenticate(client, outsider["owner"])
+    assert publish(client, roster).status_code == 404
+    assert publish(client, roster.replace(str(org), str(other))).status_code == 404
+
+    authenticate(client, members["owner"])
+    stale = client.get(roster).json()["updated_at"]
+    shift = add_for_publication(client, roster, members["employee"])
+    assert shift["availability"] == "not_submitted"
+    assert publish(client, roster, headers={"Origin": HEADERS["Origin"]}).status_code == 403
+    assert publish(client, roster, reviewed=stale, ack=True).status_code == 409
+    response = publish(client, roster)
+    assert response.status_code == 409
+    assert "acknowledge" in response.json()["detail"]
+    assert client.get(roster).json()["published_at"] is None
+    assert publish(client, roster, ack=True).json()["status"] == "published"
+
+
+def test_rechecks_availability_and_refuses_all_published_mutations(client, draft):
+    org, members, roster = draft
+    shift = add_for_publication(client, roster, members["employee"])
+    authenticate(client, members["employee"])
+    week = {"days": [{"weekday": day, "intervals": []} for day in range(1, 8)]}
+    availability_url = f"/api/organisations/{org}/availability/me"
+    assert client.put(availability_url, json=week, headers=HEADERS).status_code == 200
+    authenticate(client, members["manager"])
+    before = client.get(roster).json()
+    assert before["shifts"][0]["availability"] == "unavailable"
+    assert publish(client, roster, reviewed=before["updated_at"]).status_code == 409
+    published = publish(client, roster, ack=True).json()
+    path = f"{roster}/shifts"
+    target = f"{path}/{shift['id']}"
+    payload = shift_for(members["employee"], "16:00", "18:00")
+    assert client.post(path, json=payload, headers=HEADERS).status_code == 409
+    assert client.put(target, json=payload, headers=HEADERS).status_code == 409
+    assert client.delete(target, headers=HEADERS).status_code == 409
+    assert client.get(roster).json() == published
+
+
+def test_my_shifts_is_personal_published_only_and_week_scoped(client, draft, test_connection):
+    org, members, roster = draft
+    shift = add_for_publication(client, roster, members["employee"])
+    other_shift = add_for_publication(client, roster, members["manager"])
+    schedule = f"/api/organisations/{org}/my-shifts"
+    authenticate(client, members["employee"])
+    assert client.get(schedule, params={"week_start_date": MONDAY}).json() == {
+        "week_start_date": MONDAY,
+        "shifts": [],
+    }
+    assert client.get(roster).status_code == 403
+    assert client.get(rosters(org)).status_code == 403
+    assert client.get(schedule, params={"week_start_date": TUESDAY}).status_code == 422
+    authenticate(client, members["owner"])
+    assert publish(client, roster, ack=True).status_code == 200
+    assert client.get(schedule, params={"week_start_date": MONDAY}).json()["shifts"] == []
+
+    authenticate(client, members["employee"])
+    saved = client.get(
+        schedule, params={"week_start_date": MONDAY, "user_id": str(members["manager"][0])}
+    )
+    assert saved.headers["cache-control"] == "no-store"
+    assert saved.json()["shifts"] == [
+        {k: shift[k] for k in ("id", "start", "end", "shift_date", "note")}
+    ]
+    assert client.get(schedule, params={"week_start_date": "2030-01-14"}).json()["shifts"] == []
+    authenticate(client, members["manager"])
+    assert (
+        client.get(schedule, params={"week_start_date": MONDAY}).json()["shifts"][0]["id"]
+        == other_shift["id"]
+    )
+
+    with Session(test_connection, join_transaction_mode="create_savepoint") as db:
+        _, outsider = seed_org(db, "employee")
+        db.commit()
+    authenticate(client, outsider["employee"])
+    assert client.get(schedule, params={"week_start_date": MONDAY}).status_code == 404
+    client.cookies.clear()
+    assert client.get(schedule, params={"week_start_date": MONDAY}).status_code == 401
+    client.cookies.set(cookie_name(), "invalid-session")
+    assert client.get(schedule, params={"week_start_date": MONDAY}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "status,stamp",
+    [("published", None), ("draft", datetime(2030, 1, 7, tzinfo=UTC)), ("other", None)],
+)
+def test_database_rejects_inconsistent_publication_metadata(draft, test_connection, status, stamp):
+    _, _, path = draft
+    with pytest.raises(IntegrityError) as error, test_connection.begin_nested():
+        test_connection.execute(
+            update(WeeklyRoster)
+            .where(WeeklyRoster.id == UUID(path.rsplit("/", 1)[1]))
+            .values(status=status, published_at=stamp)
+        )
+    assert error.value.orig.diag.constraint_name == "ck_rosters_publication"
+
+
+@pytest.fixture
+def committed_draft(test_engine):
+    with Session(test_engine) as db:
+        org, members = seed_org(db, "owner", "manager", "employee")
+        db.commit()
+
+    def independent_db():
+        with Session(test_engine, expire_on_commit=False) as db:
+            yield db
+
+    app.dependency_overrides[get_db] = independent_db
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members["owner"])
+            created = create(client, org)
+            assert created.status_code == 201
+            roster = f"{rosters(org)}/{created.json()['id']}"
+            shift = add_for_publication(client, roster, members["employee"])
+        yield members, roster, shift
+    finally:
+        app.dependency_overrides.pop(get_db)
+        with test_engine.begin() as db:
+            db.execute(delete(WeeklyRoster).where(WeeklyRoster.organisation_id == org))
+            db.execute(delete(Organisation).where(Organisation.id == org))
+            db.execute(delete(User).where(User.id.in_([member[0] for member in members.values()])))
+
+
+def test_two_concurrent_publications_return_one_result(committed_draft):
+    members, roster, _ = committed_draft
+    barrier = Barrier(2)
+
+    def run(role):
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members[role])
+            barrier.wait(timeout=5)
+            return publish(client, roster, ack=True)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(run, role) for role in ("owner", "manager")]
+        responses = [job.result(timeout=10) for job in jobs]
+    assert [result.status_code for result in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json()
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "DELETE"])
+def test_waiting_shift_write_rechecks_status_after_publication(
+    test_engine, committed_draft, method
+):
+    members, roster, shift = committed_draft
+    publishing = Event()
+    writer_reached_lock = Event()
+    release = Event()
+
+    def pause_before_write(conn, cursor, statement, params, context, executemany):
+        if statement.startswith("UPDATE weekly_rosters") and "published_at" in statement:
+            publishing.set()
+            assert release.wait(timeout=10)
+        elif "FOR NO KEY UPDATE" in statement and publishing.is_set():
+            writer_reached_lock.set()
+
+    def publish_request():
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members["owner"])
+            return publish(client, roster, ack=True)
+
+    def mutate_request():
+        path = f"{roster}/shifts"
+        if method != "POST":
+            path += f"/{shift['id']}"
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members["manager"])
+            return client.request(
+                method, path, headers=HEADERS, json=shift_for(members["employee"], "13:00", "16:00")
+            )
+
+    event.listen(test_engine, "before_cursor_execute", pause_before_write)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            publication = pool.submit(publish_request)
+            try:
+                assert publishing.wait(timeout=5)
+                mutation = pool.submit(mutate_request)
+                assert writer_reached_lock.wait(timeout=5)
+            finally:
+                release.set()
+            published = publication.result(timeout=10)
+            assert published.status_code == 200
+            assert mutation.result(timeout=10).status_code == 409
+    finally:
+        event.remove(test_engine, "before_cursor_execute", pause_before_write)
+    assert published.json()["shifts"] == [{**shift, "availability": None}]

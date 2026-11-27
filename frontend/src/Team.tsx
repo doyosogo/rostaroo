@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError, teamApi } from './api'
 import { MyAvailability, TeamAvailability } from './Availability'
 import { WeeklyRoster } from './Roster'
+import { MyShifts } from './MyShifts'
 import type {
   CreatedInvitation,
   Invitation,
@@ -33,6 +34,7 @@ export function OrganisationDashboard({
   const [showAvailability, setShowAvailability] = useState(false)
   const [showTeamAvailability, setShowTeamAvailability] = useState(false)
   const [showRoster, setShowRoster] = useState(false)
+  const [showMyShifts, setShowMyShifts] = useState(false)
   const canManage = organisation.role !== 'employee'
 
   return (
@@ -63,6 +65,15 @@ export function OrganisationDashboard({
           </button>
         )}
         <div className="mt-5 flex flex-wrap gap-4">
+          <button
+            type="button"
+            className={linkClass}
+            aria-expanded={showMyShifts}
+            aria-controls="my-shifts"
+            onClick={() => setShowMyShifts(!showMyShifts)}
+          >
+            {showMyShifts ? 'Hide my shifts' : 'My shifts'}
+          </button>
           <button
             type="button"
             className={linkClass}
@@ -106,6 +117,11 @@ export function OrganisationDashboard({
           )}
         </div>
       )}
+      <div id="my-shifts" hidden={!showMyShifts}>
+        {showMyShifts && (
+          <MyShifts organisationId={organisation.id} onExpired={onExpired} />
+        )}
+      </div>
       <div id="my-availability" hidden={!showAvailability}>
         {showAvailability && (
           <MyAvailability

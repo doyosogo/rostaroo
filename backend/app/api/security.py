@@ -36,7 +36,7 @@ def current_user(request: Request, db: DB) -> User:
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
-def team_management_role(organisation_id: UUID, user: CurrentUser, db: DB) -> str:
+def organisation_role(organisation_id: UUID, user: CurrentUser, db: DB) -> str:
     role = db.scalar(
         select(Membership.role).where(
             Membership.organisation_id == organisation_id, Membership.user_id == user.id
@@ -44,6 +44,13 @@ def team_management_role(organisation_id: UUID, user: CurrentUser, db: DB) -> st
     )
     if role is None:
         raise HTTPException(status_code=404, detail="Organisation was not found.")
+    return role
+
+
+OrganisationRole = Annotated[str, Depends(organisation_role)]
+
+
+def team_management_role(role: OrganisationRole) -> str:
     if role not in {"owner", "manager"}:
         raise HTTPException(status_code=403, detail="Team management requires an owner or manager.")
     return role

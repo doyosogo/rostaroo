@@ -1,8 +1,9 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -29,7 +30,11 @@ class WeeklyRoster(Timestamps, Base):
             "isfinite(week_start_date) AND EXTRACT(ISODOW FROM week_start_date) = 1",
             name="ck_rosters_monday",
         ),
-        CheckConstraint("status = 'draft'", name="ck_rosters_draft"),
+        CheckConstraint(
+            "(status = 'draft' AND published_at IS NULL AND published_by_user_id IS NULL) OR "
+            "(status = 'published' AND published_at IS NOT NULL AND published_by_user_id IS NOT NULL)",
+            name="ck_rosters_publication",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -37,8 +42,12 @@ class WeeklyRoster(Timestamps, Base):
         ForeignKey("organisations.id", ondelete="CASCADE")
     )
     week_start_date: Mapped[date]
-    status: Mapped[str] = mapped_column(String(8), server_default="draft")
+    status: Mapped[str] = mapped_column(String(9), server_default="draft")
     created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_rosters_publisher")
+    )
 
 
 class RosterShift(Timestamps, Base):

@@ -154,8 +154,10 @@ export const availabilityApi = {
 export type RosterSummary = {
   id: string
   week_start_date: string
-  status: 'draft'
+  status: 'draft' | 'published'
   updated_at: string
+  published_at?: string | null
+  published_by_user_id?: string | null
 }
 export type ShiftInput = {
   assigned_user_id: string
@@ -169,16 +171,32 @@ export type ShiftAvailability =
 export type RosterShift = Omit<ShiftInput, 'note'> & {
   id: string
   assigned_email: string
-  availability: ShiftAvailability
+  availability: ShiftAvailability | null
   note: string | null
 }
-export type RosterDetail = RosterSummary & { shifts: RosterShift[] }
+export type RosterDetail = RosterSummary & {
+  shifts: RosterShift[]
+  publisher_email?: string | null
+}
 
 function rostersPath(orgId: string) {
   return `/organisations/${orgId}/rosters`
 }
 
 export const rosterApi = {
+  publish: (
+    orgId: string,
+    rosterId: string,
+    acknowledge: boolean,
+    reviewedUpdatedAt: string,
+  ) =>
+    request<RosterDetail>(`${rostersPath(orgId)}/${rosterId}/publish`, {
+      method: 'POST',
+      body: {
+        acknowledge_warnings: acknowledge,
+        reviewed_updated_at: reviewedUpdatedAt,
+      },
+    }),
   week: (orgId: string, monday: string, signal?: AbortSignal) =>
     request<RosterSummary[]>(
       `${rostersPath(orgId)}?week_start_date=${monday}`,
@@ -216,4 +234,24 @@ export const rosterApi = {
         body: shift,
       },
     ),
+}
+
+export type PersonalShift = Pick<
+  RosterShift,
+  'id' | 'shift_date' | 'start' | 'end' | 'note'
+>
+export type PersonalSchedule = {
+  week_start_date: string
+  shifts: PersonalShift[]
+}
+
+export function fetchMyShifts(
+  orgId: string,
+  monday: string,
+  signal: AbortSignal,
+) {
+  return request<PersonalSchedule>(
+    `/organisations/${orgId}/my-shifts?week_start_date=${monday}`,
+    { signal },
+  )
 }

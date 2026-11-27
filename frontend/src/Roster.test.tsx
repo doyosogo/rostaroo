@@ -233,3 +233,162 @@ it('keeps the draft control and requests out of the employee dashboard', () => {
   expect(screen.queryByRole('button', { name: 'Weekly roster' })).toBeNull()
   expect(fetchMock).not.toHaveBeenCalled()
 })
+
+const published: RosterDetail = {
+  ...draft,
+  status: 'published',
+  published_at: '2030-01-07T00:00:00Z',
+  publisher_email: 'owner@example.com',
+  shifts: [{ ...shift, availability: null }],
+}
+
+it('requires a separate confirmation and explicit warning acknowledgement before publication', async () => {
+  const warned: RosterDetail = {
+    ...draft,
+    shifts: [{ ...shift, availability: 'outside_hours' }],
+  }
+  const fetchMock = mockWeek(warned)
+    .mockResolvedValueOnce(json(200, warned))
+    .mockResolvedValueOnce(json(200, published))
+  openRoster('manager')
+  expect(await screen.findByText('Draft · Not published')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Publish roster' }))
+  const review = await screen.findByRole('region', {
+    name: 'Review publication',
+  })
+  expect(within(review).getByText('1 assigned shift')).toBeTruthy()
+  expect(within(review).getByText(/falls outside available hours/)).toBeTruthy()
+  expect(fetchMock.mock.calls[3][1]?.method).toBe('GET')
+  const confirm = within(review).getByRole<HTMLButtonElement>('button', {
+    name: 'Confirm publication',
+  })
+  expect(confirm.disabled).toBe(true)
+  fireEvent.click(
+    within(review).getByRole('checkbox', {
+      name: 'I acknowledge the availability warnings.',
+    }),
+  )
+  expect(confirm.disabled).toBe(false)
+  fireEvent.click(confirm)
+  expect(await screen.findByText('Roster published.')).toBeTruthy()
+  expect(fetchMock.mock.calls[4][1]).toEqual(
+    expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({
+        acknowledge_warnings: true,
+        reviewed_updated_at: draft.updated_at,
+      }),
+      headers: expect.objectContaining({ 'X-Rostaroo-CSRF': '1' }),
+    }),
+  )
+  expect(screen.queryByRole('button', { name: 'Publish roster' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Edit shift for/ })).toBeNull()
+})
+
+it('reloads a published roster read-only with publication details', async () => {
+  mockWeek(published)
+  openRoster()
+  expect(await screen.findByText('Published', { exact: true })).toBeTruthy()
+  expect(screen.getByText(/by owner@example.com.*read-only/)).toBeTruthy()
+  expect(screen.getByText('09:00–12:00')).toBeTruthy()
+  expect(
+    screen.queryByRole('button', {
+      name: /Add shift|Edit shift|Delete shift|Publish roster/,
+    }),
+  ).toBeNull()
+})
+
+it('keeps the draft visible after a publication conflict and offers another review', async () => {
+  const existing = { ...draft, shifts: [shift] }
+  mockWeek(existing)
+    .mockResolvedValueOnce(json(200, existing))
+    .mockResolvedValueOnce(
+      json(409, {
+        detail:
+          'This draft changed. Review the latest roster before publishing.',
+      }),
+    )
+  openRoster()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish roster' }))
+  const confirm = await screen.findByRole<HTMLButtonElement>('button', {
+    name: 'Confirm publication',
+  })
+  expect(confirm.disabled).toBe(false)
+  fireEvent.click(confirm)
+  expect((await screen.findByRole('alert')).textContent).toMatch(
+    /This draft changed/,
+  )
+  expect(
+    screen.getByRole('button', { name: 'Review latest draft' }),
+  ).toBeTruthy()
+  expect(screen.getByText('Draft · Not published')).toBeTruthy()
+})
+
+function openMyShifts() {
+  render(
+    <OrganisationDashboard
+      organisation={{ ...organisation, role: 'employee' }}
+      onExpired={vi.fn()}
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'My shifts' }))
+}
+
+it('loads personal published shifts, then navigates to a week with no assignments', async () => {
+  const fetchMock = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      json(200, {
+        week_start_date: monday,
+        shifts: [
+          {
+            id: 'personal-shift',
+            shift_date: monday,
+            start: '09:00',
+            end: '12:00',
+            note: 'Synthetic opening duty',
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(
+      json(200, { week_start_date: '2030-01-14', shifts: [] }),
+    )
+  vi.stubGlobal('fetch', fetchMock)
+  openMyShifts()
+  expect(screen.getByRole('status').textContent).toBe('Loading your shifts…')
+  expect(await screen.findByText('Synthetic opening duty')).toBeTruthy()
+  expect(
+    screen.getByRole('heading', { name: /Monday 7 Jan 2030/ }),
+  ).toBeTruthy()
+  expect(screen.getByText('09:00–12:00')).toBeTruthy()
+  expect(
+    screen.queryByRole('button', { name: /Weekly roster|Publish roster/ }),
+  ).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+  expect(
+    await screen.findByText('No published shifts assigned to you this week.'),
+  ).toBeTruthy()
+  expect(fetchMock.mock.calls[1][0]).toMatch(
+    /\/my-shifts\?week_start_date=2030-01-14$/,
+  )
+})
+
+it('distinguishes a schedule API error from an empty week and retries', async () => {
+  const fetchMock = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(json(500, {}))
+    .mockResolvedValueOnce(json(200, { week_start_date: monday, shifts: [] }))
+  vi.stubGlobal('fetch', fetchMock)
+  openMyShifts()
+  expect((await screen.findByRole('alert')).textContent).toMatch(
+    /Unable to load your shifts/,
+  )
+  expect(
+    screen.queryByText('No published shifts assigned to you this week.'),
+  ).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(
+    await screen.findByText('No published shifts assigned to you this week.'),
+  ).toBeTruthy()
+})
