@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { ReviewHeading } from './ReviewHeading'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, fetchMyShifts, shiftChangeApi } from './api'
 import type {
@@ -85,6 +86,9 @@ export function PersonalShiftChanges({
   const [proposal, setProposal] = useState<
     Parameters<typeof shiftChangeApi.create>[1] | null
   >(null)
+  const proposalForm = useRef<HTMLFormElement>(null)
+  const proposalReviewButton = useRef<HTMLButtonElement>(null)
+  const restoreProposalFocus = useRef(false)
   const [responding, setResponding] = useState<ShiftChange | null>(null)
 
   useEffect(() => {
@@ -106,7 +110,6 @@ export function PersonalShiftChanges({
 
   function reload() {
     setError('')
-    setLists(null)
     setAttempt((value) => value + 1)
   }
 
@@ -128,13 +131,33 @@ export function PersonalShiftChanges({
     })
   }
 
-  async function mutate(action: () => Promise<ShiftChange>, result: string) {
+  useEffect(() => {
+    if (!proposal && restoreProposalFocus.current) {
+      proposalReviewButton.current?.focus()
+      restoreProposalFocus.current = false
+    }
+  }, [proposal])
+
+  function cancelProposal() {
+    if (busy) return
+    restoreProposalFocus.current = true
+    setProposal(null)
+  }
+
+  async function mutate(
+    action: () => Promise<ShiftChange>,
+    result: string,
+    sent = false,
+  ) {
     setBusy(true)
     setError('')
     setMessage('')
     try {
       await action()
-      setProposal(null)
+      if (sent) {
+        proposalForm.current?.reset()
+        setProposal(null)
+      }
       setResponding(null)
       setMessage(result)
       reload()
@@ -148,7 +171,7 @@ export function PersonalShiftChanges({
   return (
     <section className={card} aria-label="My shift requests">
       <h3 className="font-serif text-2xl">My shift requests</h3>
-      <p>
+      <p id="shift-request-explanation">
         Colleague acceptance leaves the roster unchanged until a manager
         approves. Reopen or refresh to see updates.
       </p>
@@ -167,10 +190,13 @@ export function PersonalShiftChanges({
           {shifts.length === 0 && (
             <p>No assigned shifts to request for this week.</p>
           )}
-          {shifts.length > 0 && !proposal && (
+          {shifts.length > 0 && (
             <form
+              ref={proposalForm}
               onSubmit={review}
-              className="grid gap-3 sm:grid-cols-2"
+              className={proposal ? 'hidden' : 'grid gap-3 sm:grid-cols-2'}
+              aria-describedby="shift-request-explanation"
+              aria-busy={busy}
               noValidate
             >
               <label>
@@ -207,14 +233,27 @@ export function PersonalShiftChanges({
                 <input className={fieldClass} name="note" maxLength={200} />
               </label>
               <div>
-                <button className={buttonClass} disabled={busy}>
+                <button
+                  ref={proposalReviewButton}
+                  className={buttonClass}
+                  disabled={busy}
+                >
                   Review request
                 </button>
               </div>
             </form>
           )}
           {proposal && (
-            <section className="space-y-2" aria-label="Confirm shift request">
+            <section
+              className="space-y-2"
+              aria-labelledby="confirm-shift-request-title"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') cancelProposal()
+              }}
+            >
+              <ReviewHeading id="confirm-shift-request-title">
+                Confirm shift request
+              </ReviewHeading>
               <p>
                 Send this {proposal.request_type} request to{' '}
                 {
@@ -239,6 +278,7 @@ export function PersonalShiftChanges({
                   void mutate(
                     () => shiftChangeApi.create(organisationId, proposal),
                     'Request sent.',
+                    true,
                   )
                 }
               >
@@ -247,7 +287,7 @@ export function PersonalShiftChanges({
               <button
                 className={linkClass}
                 disabled={busy}
-                onClick={() => setProposal(null)}
+                onClick={cancelProposal}
               >
                 Cancel request review
               </button>
@@ -487,7 +527,12 @@ export function ManageShiftChanges({ organisationId, onExpired }: Props) {
       reload()
     } catch (cause) {
       report(cause, onExpired, setError)
-      if (cause instanceof ApiError && cause.status === 409) setReview(null)
+      if (cause instanceof ApiError && cause.status === 409) {
+        setReview(null)
+        setError(
+          `${cause.message} Reload shift requests and review the current assignments before trying again.`,
+        )
+      }
     } finally {
       setBusy(false)
     }
@@ -532,8 +577,10 @@ export function ManageShiftChanges({ organisationId, onExpired }: Props) {
         <p role="status">Loading assignment review…</p>
       )}
       {review && (
-        <section className={card} aria-label="Manager shift review">
-          <h3 className="font-serif text-2xl">Proposed assignments</h3>
+        <section className={card} aria-labelledby="manager-shift-review-title">
+          <ReviewHeading id="manager-shift-review-title">
+            Proposed assignments
+          </ReviewHeading>
           {review.proposed.map((shift, index) => (
             <div key={index} className="break-words">
               <p>

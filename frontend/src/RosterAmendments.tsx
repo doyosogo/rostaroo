@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { ReviewHeading } from './ReviewHeading'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { amendmentApi, ApiError, rosterApi } from './api'
 import type {
@@ -52,6 +53,7 @@ type Props = {
   roster: RosterDetail
   members: TeamMember[]
   onExpired: () => void
+  onDirtyChange: (dirty: boolean) => void
   onChanged: (roster: RosterDetail, message: string) => void
 }
 
@@ -60,9 +62,13 @@ export function RosterAmendments({
   roster,
   members,
   onExpired,
+  onDirtyChange,
   onChanged,
 }: Props) {
   const [mode, setMode] = useState<'form' | 'history' | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const reviewButton = useRef<HTMLButtonElement>(null)
+  const restoreFormFocus = useRef(false)
   const [action, setAction] = useState<AmendmentAction>('add')
   const [shiftId, setShiftId] = useState('')
   const [review, setReview] = useState<AmendmentInput | null>(null)
@@ -106,7 +112,21 @@ export function RosterAmendments({
     }
   }
 
+  useEffect(() => {
+    if (!review && restoreFormFocus.current) {
+      reviewButton.current?.focus()
+      restoreFormFocus.current = false
+    }
+  }, [review])
+
+  function clearDirty() {
+    setDirty(false)
+    onDirtyChange(false)
+  }
+
   function toggle(next: 'form' | 'history') {
+    if (dirty && !window.confirm('Discard your unsaved amendment?')) return
+    clearDirty()
     setMode(mode === next ? null : next)
     setReview(null)
     setError('')
@@ -192,6 +212,7 @@ export function RosterAmendments({
         ...review,
         acknowledge_warnings: ack,
       })
+      clearDirty()
       onChanged(latest, 'Amendment saved.')
     } catch (cause) {
       fail(cause)
@@ -201,11 +222,19 @@ export function RosterAmendments({
   }
 
   async function reload() {
+    if (
+      dirty &&
+      !window.confirm(
+        'Discard this amendment and load the latest published roster?',
+      )
+    )
+      return
     setBusy(true)
     setError('')
     try {
       const latest = await rosterApi.detail(organisationId, roster.id)
       setStale(false)
+      clearDirty()
       setReview(null)
       onChanged(
         latest,
@@ -230,8 +259,8 @@ export function RosterAmendments({
       <p className="font-semibold">Published revision {roster.revision ?? 1}</p>
       {roster.last_amended_at && (
         <p>
-          Last amended {formatMoment.format(new Date(roster.last_amended_at))}{' '}
-          Adelaide time
+          Schedule changed after publication. Last amended{' '}
+          {formatMoment.format(new Date(roster.last_amended_at))} Adelaide time
         </p>
       )}
       <div className="flex flex-wrap gap-4">
@@ -279,6 +308,10 @@ export function RosterAmendments({
             hidden={review !== null}
             noValidate
             onSubmit={propose}
+            onChange={() => {
+              setDirty(true)
+              onDirtyChange(true)
+            }}
             aria-busy={busy}
           >
             <fieldset
@@ -392,7 +425,11 @@ export function RosterAmendments({
                 />
               </label>
               <div>
-                <button type="submit" className={buttonClass}>
+                <button
+                  ref={reviewButton}
+                  type="submit"
+                  className={buttonClass}
+                >
                   {busy ? 'Checking amendment…' : 'Review amendment'}
                 </button>
               </div>
@@ -400,9 +437,9 @@ export function RosterAmendments({
           </form>
           {review && (
             <section aria-labelledby="review-amendment" className="space-y-3">
-              <h3 id="review-amendment" className="font-serif text-2xl">
+              <ReviewHeading id="review-amendment">
                 Confirm schedule change
-              </h3>
+              </ReviewHeading>
               {selected && review.action !== 'add' && (
                 <div>
                   <p>Before · {selected.assigned_email}</p>
@@ -450,6 +487,7 @@ export function RosterAmendments({
                   className={linkClass}
                   disabled={busy}
                   onClick={() => {
+                    restoreFormFocus.current = true
                     setReview(null)
                     setError('')
                   }}

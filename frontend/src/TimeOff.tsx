@@ -132,7 +132,8 @@ export function MyTimeOff({ organisationId, onExpired }: Props) {
         My time off
       </h2>
       <p>
-        Requests cover full days in Adelaide and remain pending until approved.
+        Requests cover full days in Adelaide. Only approved requests block shift
+        assignments.
       </p>
       {view.error && (
         <p role="alert" className="text-[#852a24]">

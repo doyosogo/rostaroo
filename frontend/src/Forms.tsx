@@ -10,8 +10,10 @@ export const buttonClass =
 
 export const linkClass =
   'font-semibold text-[#244c3e] underline decoration-1 underline-offset-4'
+export const destructiveClass =
+  'font-semibold text-[#852a24] underline decoration-1 underline-offset-4'
 export const fieldClass =
-  'w-full rounded-xl border border-[#91a797] bg-white px-3 py-2.5 font-normal'
+  'block w-full min-w-0 rounded-xl border border-[#91a797] bg-white px-3 py-2.5 font-normal'
 
 export function errorMessage(error: unknown) {
   return error instanceof ApiError

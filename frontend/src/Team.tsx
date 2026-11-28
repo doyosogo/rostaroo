@@ -39,6 +39,7 @@ export function OrganisationDashboard({
   const [showTimeOffRequests, setShowTimeOffRequests] = useState(false)
   const [showShiftChanges, setShowShiftChanges] = useState(false)
   const [showRoster, setShowRoster] = useState(false)
+  const [rosterDirty, setRosterDirty] = useState(false)
   const [showMyShifts, setShowMyShifts] = useState(false)
   const canManage = organisation.role !== 'employee'
 
@@ -69,7 +70,10 @@ export function OrganisationDashboard({
             {showTeam ? 'Hide team' : 'Manage team'}
           </button>
         )}
-        <div className="mt-5 flex flex-wrap gap-4">
+        <nav
+          aria-label="Organisation workspace"
+          className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3"
+        >
           <button
             type="button"
             className={linkClass}
@@ -119,34 +123,44 @@ export function OrganisationDashboard({
               Team availability
             </button>
           )}
-        </div>
-        {canManage && (
-          <button
-            type="button"
-            className={`${linkClass} mt-4 mr-4`}
-            aria-expanded={showShiftChanges}
-            aria-controls="manager-shift-changes"
-            onClick={() => setShowShiftChanges(!showShiftChanges)}
-          >
-            Shift change requests
-          </button>
-        )}
-        {canManage && (
-          <button
-            type="button"
-            className={`${linkClass} mt-4`}
-            aria-expanded={showRoster}
-            aria-controls="weekly-roster"
-            onClick={() => setShowRoster(!showRoster)}
-          >
-            {showRoster ? 'Hide weekly roster' : 'Weekly roster'}
-          </button>
-        )}
+          {canManage && (
+            <button
+              type="button"
+              className={`${linkClass}`}
+              aria-expanded={showShiftChanges}
+              aria-controls="manager-shift-changes"
+              onClick={() => setShowShiftChanges(!showShiftChanges)}
+            >
+              Shift change requests
+            </button>
+          )}
+          {canManage && (
+            <button
+              type="button"
+              className={`${linkClass}`}
+              aria-expanded={showRoster}
+              aria-controls="weekly-roster"
+              onClick={() => {
+                if (
+                  showRoster &&
+                  rosterDirty &&
+                  !window.confirm('Discard your unsaved roster changes?')
+                )
+                  return
+                setShowRoster(!showRoster)
+                setRosterDirty(false)
+              }}
+            >
+              {showRoster ? 'Hide weekly roster' : 'Weekly roster'}
+            </button>
+          )}
+        </nav>
       </section>
       {canManage && (
         <div id="weekly-roster" hidden={!showRoster}>
           {showRoster && (
             <WeeklyRoster
+              onDirtyChange={setRosterDirty}
               organisationId={organisation.id}
               onExpired={onExpired}
             />

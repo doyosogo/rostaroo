@@ -492,9 +492,18 @@ it('blocks stale confirmation and reloads the latest roster for review', async (
     /revision changed/,
   )
   expect(confirm.disabled).toBe(true)
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Reload published roster' }),
+  const discard = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true)
+  const reload = screen.getByRole('button', { name: 'Reload published roster' })
+  fireEvent.click(reload)
+  expect(screen.getByText('Published revision 1')).toBeTruthy()
+  expect(confirm.disabled).toBe(true)
+  expect(discard).toHaveBeenCalledWith(
+    expect.stringMatching(/Discard this amendment/),
   )
+  fireEvent.click(reload)
   expect(await screen.findByText('Published revision 2')).toBeTruthy()
   expect(screen.queryByText('Amendment saved.')).toBeNull()
 })
@@ -564,4 +573,54 @@ it('refreshes the personal schedule and renders a removed assignment in personal
   expect(
     screen.getByText('Your published schedule changed this week.'),
   ).toBeTruthy()
+})
+
+it('focuses the publication review and returns to Publish on Escape without writing', async () => {
+  const fetchMock = mockWeek(draft).mockResolvedValueOnce(json(200, draft))
+  openRoster()
+  const opener = await screen.findByRole('button', { name: 'Publish roster' })
+  opener.focus()
+  fireEvent.click(opener)
+  const heading = await screen.findByRole('heading', {
+    name: 'Review publication',
+  })
+  expect(document.activeElement).toBe(heading)
+  fireEvent.keyDown(heading, { key: 'Escape' })
+  expect(
+    screen.queryByRole('heading', { name: 'Review publication' }),
+  ).toBeNull()
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Publish roster' }),
+  )
+  expect(fetchMock).toHaveBeenCalledTimes(4)
+})
+
+it('preserves draft shift input when cancelling navigation and restores focus on discard', async () => {
+  const fetchMock = mockWeek(draft)
+  const discard = vi
+    .spyOn(window, 'confirm')
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true)
+  openRoster()
+  const opener = await screen.findByRole('button', {
+    name: 'Add shift for Monday',
+  })
+  fireEvent.click(opener)
+  const input = screen.getByLabelText<HTMLInputElement>('Start time')
+  expect(document.activeElement).toBe(screen.getByLabelText('Team member'))
+  enter('Start time', '09:00')
+
+  const leave = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(leave)
+  expect(leave.defaultPrevented).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Hide weekly roster' }))
+  expect(input.value).toBe('09:00')
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(discard).toHaveBeenCalledTimes(3)
+  expect(screen.queryByLabelText('Start time')).toBeNull()
+  expect(document.activeElement).toBe(opener)
 })

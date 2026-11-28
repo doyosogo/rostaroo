@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { JoinOrganisation, OrganisationDashboard } from './Team'
 import type { Organisation } from './api'
@@ -21,6 +21,13 @@ export default function App() {
   const [attempt, setAttempt] = useState(0)
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
+  const [expired, setExpired] = useState(false)
+  const expiredNotice = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    if (expired && session.status === 'guest' && page === 'login')
+      expiredNotice.current?.focus()
+  }, [expired, session.status, page])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -50,6 +57,7 @@ export default function App() {
   }, [attempt])
 
   function refreshSession() {
+    setExpired(false)
     setSession({ status: 'loading' })
     setAttempt((current) => current + 1)
   }
@@ -58,6 +66,11 @@ export default function App() {
     setPage('login')
     setSession({ status: 'guest' })
   }, [])
+
+  const expireSession = useCallback(() => {
+    setExpired(true)
+    returnToLogin()
+  }, [returnToLogin])
 
   function showOrganisation(organisation: Organisation) {
     setSession((current) =>
@@ -81,7 +94,13 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-6 sm:px-12">
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 sm:px-12">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:self-start focus:p-2"
+      >
+        Skip to main content
+      </a>
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#cbd8cc] py-7">
         <p className="text-2xl font-bold tracking-tight text-[#244c3e]">
           Rostaroo
@@ -100,7 +119,11 @@ export default function App() {
         )}
       </header>
 
-      <main className="flex flex-1 flex-col justify-center py-12 sm:py-20">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex flex-1 flex-col justify-center py-12 sm:py-20"
+      >
         {logoutError && session.status === 'authenticated' && (
           <p role="alert" className="mb-4 text-[#852a24]">
             {logoutError}
@@ -148,6 +171,11 @@ export default function App() {
             </div>
           </section>
         )}
+        {session.status === 'guest' && page === 'login' && expired && (
+          <p ref={expiredNotice} tabIndex={-1} role="status" className="mb-4">
+            Your session ended. Log in to continue.
+          </p>
+        )}
         {session.status === 'guest' && page !== 'welcome' && (
           <AuthForm
             key={page}
@@ -161,17 +189,17 @@ export default function App() {
             <OrganisationDashboard
               key={session.organisation.id}
               organisation={session.organisation}
-              onExpired={returnToLogin}
+              onExpired={expireSession}
             />
           ) : (
             <div className="grid items-start gap-6 md:grid-cols-2">
               <OrganisationForm
                 onCreated={showOrganisation}
-                onExpired={returnToLogin}
+                onExpired={expireSession}
               />
               <JoinOrganisation
                 onJoined={showOrganisation}
-                onExpired={returnToLogin}
+                onExpired={expireSession}
               />
             </div>
           ))}

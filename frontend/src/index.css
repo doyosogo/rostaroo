@@ -8,3 +8,27 @@ body {
   background-color: #faf8f1;
   color: #1c3a31;
 }
+
+:focus-visible {
+  outline: 2px solid #244c3e;
+  outline-offset: 3px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+fieldset {
+  min-inline-size: 0;
+}
+
+main {
+  overflow-wrap: anywhere;
+}
+
+input,
+select,
+textarea {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}

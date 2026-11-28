@@ -9,7 +9,14 @@ import type {
   ShiftInput,
   TeamMember,
 } from './api'
-import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
+import {
+  buttonClass,
+  destructiveClass,
+  errorMessage,
+  fieldClass,
+  linkClass,
+} from './Forms'
+import { ReviewHeading } from './ReviewHeading'
 import {
   addDays,
   calendarDate,
@@ -53,9 +60,11 @@ type LoadedWeek = { roster: RosterDetail | null; members: TeamMember[] }
 export function WeeklyRoster({
   organisationId,
   onExpired,
+  onDirtyChange,
 }: {
   organisationId: string
   onExpired: () => void
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [monday, setMonday] = useState(currentMonday)
   const [week, setWeek] = useState<LoadedWeek | null>(null)
@@ -65,6 +74,10 @@ export function WeeklyRoster({
   const [busy, setBusy] = useState(false)
   const [editor, setEditor] = useState<Editor | null>(null)
   const [feedback, setFeedback] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const editorTrigger = useRef<HTMLButtonElement | null>(null)
+  const publishTrigger = useRef<HTMLButtonElement>(null)
+  const restorePublicationFocus = useRef(false)
   const [reviewing, setReviewing] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const roster = week?.roster
@@ -102,8 +115,35 @@ export function WeeklyRoster({
     return () => controller.abort()
   }, [organisationId, monday, attempt, onExpired])
 
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    if (!dirty) return
+    function preventLoss(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', preventLoss)
+    return () => window.removeEventListener('beforeunload', preventLoss)
+  }, [dirty, onDirtyChange])
+
+  useEffect(() => {
+    if (!editor && !busy && editorTrigger.current) {
+      editorTrigger.current.focus()
+      editorTrigger.current = null
+    }
+    if (!reviewing && !busy && restorePublicationFocus.current) {
+      publishTrigger.current?.focus()
+      restorePublicationFocus.current = false
+    }
+  }, [editor, busy, reviewing])
+
+  function canDiscard() {
+    return !dirty || window.confirm('Discard your unsaved roster changes?')
+  }
+
   function navigate(next: string) {
-    if (next === monday) return
+    if (next === monday || !canDiscard()) return
+    setDirty(false)
     setWeek(null)
     setLoadError('')
     setActionError('')
@@ -152,6 +192,13 @@ export function WeeklyRoster({
     }
   }
 
+  function cancelPublication() {
+    if (busy) return
+    restorePublicationFocus.current = true
+    setReviewing(false)
+    setActionError('')
+  }
+
   async function publish() {
     if (
       !roster ||
@@ -179,7 +226,12 @@ export function WeeklyRoster({
     }
   }
 
-  function openEditor(next: Editor) {
+  function openEditor(next: Editor, trigger: HTMLButtonElement) {
+    if (editor?.date === next.date && editor.shift?.id === next.shift?.id)
+      return
+    if (!canDiscard()) return
+    setDirty(false)
+    editorTrigger.current = trigger
     setActionError('')
     setFeedback('')
     setEditor(next)
@@ -210,6 +262,7 @@ export function WeeklyRoster({
         }
       })
       setEditor(null)
+      setDirty(false)
       setFeedback('Shift saved.')
     } catch (cause) {
       handleError(cause)
@@ -219,7 +272,12 @@ export function WeeklyRoster({
   }
 
   async function removeShift(shift: RosterShift) {
-    if (!week?.roster || !draft || !window.confirm('Delete this draft shift?'))
+    if (
+      !week?.roster ||
+      !draft ||
+      (editor?.shift?.id === shift.id && !canDiscard()) ||
+      !window.confirm('Delete this draft shift?')
+    )
       return
     setBusy(true)
     setActionError('')
@@ -236,7 +294,10 @@ export function WeeklyRoster({
           },
         }
       })
-      if (editor?.shift?.id === shift.id) setEditor(null)
+      if (editor?.shift?.id === shift.id) {
+        setEditor(null)
+        setDirty(false)
+      }
       setFeedback('Shift deleted.')
     } catch (cause) {
       handleError(cause)
@@ -326,6 +387,12 @@ export function WeeklyRoster({
           {actionError}
         </p>
       )}
+      {draft && (
+        <p>
+          Only owners and managers can see this draft. Publish it when
+          assignments are ready to share.
+        </p>
+      )}
       {roster && !draft && (
         <p className="rounded-xl border border-[#cbd8cc] bg-white p-3">
           Published
@@ -333,7 +400,8 @@ export function WeeklyRoster({
             ? ` on ${publicationDate.format(new Date(roster.published_at))} Adelaide time`
             : ''}
           {roster.publisher_email ? ` by ${roster.publisher_email}` : ''}.
-          Published rosters are read-only.
+          Employees can see their own assignments. Published rosters are
+          read-only in this view. Use Amend roster to make a correction.
         </p>
       )}
       {roster && !draft && week && (
@@ -343,6 +411,7 @@ export function WeeklyRoster({
           roster={roster}
           members={week.members}
           onExpired={onExpired}
+          onDirtyChange={setDirty}
           onChanged={(latest, message) => {
             setWeek((current) =>
               current?.roster?.id === latest.id
@@ -356,6 +425,7 @@ export function WeeklyRoster({
       {draft && !reviewing && (
         <button
           className={buttonClass}
+          ref={publishTrigger}
           disabled={busy || editor !== null}
           onClick={() => void reviewPublication()}
         >
@@ -365,11 +435,14 @@ export function WeeklyRoster({
       {draft && reviewing && (
         <section
           aria-labelledby="publication-title"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') cancelPublication()
+          }}
           className="space-y-3 rounded-xl border border-[#cbd8cc] bg-white p-4"
         >
-          <h3 id="publication-title" className="font-serif text-2xl">
+          <ReviewHeading id="publication-title">
             Review publication
-          </h3>
+          </ReviewHeading>
           <p>
             {roster.shifts.length} assigned{' '}
             {roster.shifts.length === 1 ? 'shift' : 'shifts'}
@@ -424,10 +497,7 @@ export function WeeklyRoster({
             <button
               className={linkClass}
               disabled={busy}
-              onClick={() => {
-                setReviewing(false)
-                setActionError('')
-              }}
+              onClick={cancelPublication}
             >
               Cancel publication
             </button>
@@ -452,7 +522,10 @@ export function WeeklyRoster({
           members={week.members}
           busy={busy}
           onSave={saveShift}
+          onChange={() => setDirty(true)}
           onCancel={() => {
+            if (!canDiscard()) return
+            setDirty(false)
             setEditor(null)
             setActionError('')
           }}
@@ -467,7 +540,7 @@ export function WeeklyRoster({
         />
       )}
       {week?.roster?.shifts.length === 0 && <p>No shifts assigned yet.</p>}
-      <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {days.map((day, index) => {
           const shifts = week?.roster?.shifts
             .filter((shift) => shift.shift_date === day)
@@ -495,7 +568,9 @@ export function WeeklyRoster({
                   className={linkClass}
                   disabled={busy || reviewing || week.members.length === 0}
                   aria-label={`Add shift for ${weekdays[index]}`}
-                  onClick={() => openEditor({ date: day })}
+                  onClick={(event) =>
+                    openEditor({ date: day }, event.currentTarget)
+                  }
                 >
                   Add shift
                 </button>
@@ -522,13 +597,18 @@ export function WeeklyRoster({
                         <button
                           className={linkClass}
                           disabled={busy || reviewing}
-                          onClick={() => openEditor({ date: day, shift })}
+                          onClick={(event) =>
+                            openEditor(
+                              { date: day, shift },
+                              event.currentTarget,
+                            )
+                          }
                           aria-label={`Edit shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
                         >
                           Edit
                         </button>
                         <button
-                          className={linkClass}
+                          className={destructiveClass}
                           disabled={busy || reviewing}
                           onClick={() => void removeShift(shift)}
                           aria-label={`Delete shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
@@ -555,6 +635,7 @@ function ShiftEditor({
   members,
   busy,
   onSave,
+  onChange,
   onCancel,
   checkAvailability,
   onExpired,
@@ -565,6 +646,7 @@ function ShiftEditor({
   members: TeamMember[]
   busy: boolean
   onSave: (shift: ShiftInput) => Promise<void>
+  onChange: () => void
   onCancel: () => void
   checkAvailability: (
     shift: ShiftInput,
@@ -635,6 +717,7 @@ function ShiftEditor({
         noValidate
         onSubmit={submit}
         onChange={() => {
+          onChange()
           setAvailability(null)
           setError('')
         }}
@@ -679,6 +762,7 @@ function ShiftEditor({
             Start time
             <input
               name="start"
+              aria-describedby="shift-hours-help"
               className={fieldClass}
               defaultValue={editor.shift?.start}
               placeholder="09:00"
@@ -690,6 +774,7 @@ function ShiftEditor({
             End time
             <input
               name="end"
+              aria-describedby="shift-hours-help"
               className={fieldClass}
               defaultValue={editor.shift?.end}
               placeholder="17:00"
@@ -707,7 +792,7 @@ function ShiftEditor({
             />
           </label>
         </fieldset>
-        <p className="mt-2 text-sm text-[#40564c]">
+        <p id="shift-hours-help" className="mt-2 text-sm text-[#40564c]">
           Use Adelaide local time. The end may be 24:00 for midnight. The
           assigned member can read the note after publication.
         </p>

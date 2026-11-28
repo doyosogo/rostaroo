@@ -193,3 +193,30 @@ it('registers, logs in and loads onboarding for the new account', async () => {
     ['/auth/me', '/auth/register', '/auth/login', '/auth/me', '/organisations'],
   )
 })
+
+it('explains a session expiry and returns to login without leaving workspace controls', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json(200, { email: 'owner@example.com' }))
+      .mockResolvedValueOnce(json(200, [organisation]))
+      .mockResolvedValueOnce(json(401, { detail: 'Please log in.' }))
+      .mockResolvedValueOnce(json(401, { detail: 'Please log in.' })),
+  )
+  render(<App />)
+  expect(
+    screen
+      .getByRole('link', { name: 'Skip to main content' })
+      .getAttribute('href'),
+  ).toBe('#main-content')
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage team' }))
+  const notice = await screen.findByText(
+    'Your session ended. Log in to continue.',
+  )
+  expect(document.activeElement).toBe(notice)
+  expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy()
+  expect(
+    screen.queryByRole('navigation', { name: 'Organisation workspace' }),
+  ).toBeNull()
+})

@@ -16,3 +16,25 @@ Use synthetic accounts and separate browser profiles. Record browser, viewport w
 - [ ] **Published amendments** — Change an assignment with a reason. Verify the revision, management audit and employee history after refresh. Use two management profiles to confirm a stale revision prompts a reload.
 - [ ] **Cover and swaps** — Propose cover and a swap. Accept as the selected colleague, choose your own shift for the swap and verify the roster is unchanged before approval. Approve as an eligible manager and verify updated schedules and personal audit history. Try declining and withdrawing separate proposals.
 - [ ] **Loading and errors** — Throttle the network during a schedule request and observe loading feedback and disabled duplicate actions. Stop the local API temporarily and confirm the UI distinguishes a failed request from an empty list. Restart it and retry.
+
+## Milestone 11 review procedure
+
+- **Source review completed** — authentication and onboarding, role-specific workspace controls, team and invitations, availability, rosters and approvals, My Shifts, time off and shift-change workflows.
+- **Automated checks completed** — component tests exercise publication and proposal review focus, Escape and focus restoration, protected draft edits and the expired-session message. See the milestone report for command results.
+- **Manual browser and visual checks — NOT EXECUTED.**
+
+Use the demo walkthrough and repeat the checklist above at **320 px**, **390 px**, **768 px** and desktop width. Include a long synthetic email, organisation name and shift note. Check text wrapping, day-card readability, date fields, invitation controls, navigation and action visibility. Repeat the narrow layout on a phone if available.
+
+With a keyboard, start at **Skip to main content**. Verify focus stays visible through the workspace controls and that employee navigation excludes manager controls. Open the publication and shift-request review panels. Confirm focus lands on the review heading, Tab reaches the available actions and Escape returns focus to the opener. On a published amendment, return from review and verify the entered reason remains. For confirmations handled by the browser, press Escape and check that no write occurs.
+
+Enter a draft shift without saving. Try changing weeks, hiding the roster or refreshing. Cancel the discard prompt and confirm the input is still present. Save and reload to verify persistence. Use two manager profiles to trigger a stale amendment or shift-change review. Confirm the failure gives a recovery action and the current schedule appears after reloading. Try an expired session and distinguish its login message from a network failure.
+
+### Screenshots for review
+
+Capture synthetic data only. Exclude passwords, session details and invitation codes.
+
+1. Desktop weekly roster with long email text and a publication warning in review.
+2. Narrow mobile workspace navigation and stacked Weekly Roster cards.
+3. Narrow mobile My Availability with two intervals on one day.
+4. Mobile My Shifts with a shift-change review or error.
+5. Desktop manager shift-change approval with availability or conflict feedback.

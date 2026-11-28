@@ -217,7 +217,7 @@ it.each(['approve', 'decline'] as const)(
     )
     expect(screen.getByText('Colleague consent recorded.')).toBeTruthy()
     const panel = await screen.findByRole('region', {
-      name: 'Manager shift review',
+      name: 'Proposed assignments',
     })
     expect(within(panel).getByText(/Availability not submitted/)).toBeTruthy()
     const approve = within(panel).getByRole<HTMLButtonElement>('button', {
@@ -292,4 +292,26 @@ it('keeps manager operations out of the employee dashboard', () => {
     screen.queryByRole('button', { name: 'Shift change requests' }),
   ).toBeNull()
   expect(screen.getByRole('button', { name: 'My shifts' })).toBeTruthy()
+})
+
+it('returns from review with Escape, preserving the proposal fields and focus', async () => {
+  const fetchMock = mockPersonal()
+  personal()
+  const opener = await screen.findByRole('button', { name: 'Review request' })
+  choose('Request type', 'swap')
+  choose('Your shift', shift.id)
+  choose('Colleague', member.id)
+  choose('Optional request note', 'Synthetic note')
+  fireEvent.click(opener)
+  const heading = screen.getByRole('heading', { name: 'Confirm shift request' })
+  expect(document.activeElement).toBe(heading)
+  fireEvent.keyDown(heading, { key: 'Escape' })
+  expect(document.activeElement).toBe(opener)
+  expect(screen.getByLabelText<HTMLSelectElement>('Your shift').value).toBe(
+    shift.id,
+  )
+  expect(
+    screen.getByLabelText<HTMLInputElement>('Optional request note').value,
+  ).toBe('Synthetic note')
+  expect(fetchMock).toHaveBeenCalledTimes(3)
 })
