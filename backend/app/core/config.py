@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     postgres_user: str | None = None
     postgres_password: SecretStr | None = None
     postgres_port: int = 55432
+    rostaroo_enable_demo_seed: bool = False
+    rostaroo_demo_password: SecretStr | None = None
     session_cookie_secure: bool = False
     session_ttl_minutes: int = Field(default=480, ge=5, le=720)
 
