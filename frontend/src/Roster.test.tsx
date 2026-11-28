@@ -9,6 +9,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Organisation, RosterDetail, RosterShift } from './api'
 import { OrganisationDashboard } from './Team'
 
+// Workflow tests isolate the landing-page requests from the workflow under test.
+vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
+
 const organisation: Organisation = {
   id: 'synthetic-organisation',
   name: 'Example Cafe',
@@ -623,4 +626,27 @@ it('preserves draft shift input when cancelling navigation and restores focus on
   expect(discard).toHaveBeenCalledTimes(3)
   expect(screen.queryByLabelText('Start time')).toBeNull()
   expect(document.activeElement).toBe(opener)
+})
+
+it('shows shift hours and lets the reviewer reveal the full email behind the short identity', async () => {
+  mockWeek({
+    ...draft,
+    shifts: [
+      {
+        ...shift,
+        assigned_email: 'banksia.employee-a@example.com',
+        note: 'Coffee counter',
+      },
+    ],
+  })
+  openRoster()
+  const hours = await screen.findByText('09:00–12:00')
+  const card = hours.closest('li')!
+  const display = within(card).getByText('banksia employee a')
+  const identity = display.closest('details')!
+  expect(identity.open).toBe(false)
+  fireEvent.click(display)
+  expect(identity.open).toBe(true)
+  expect(within(card).getByText('banksia.employee-a@example.com')).toBeTruthy()
+  expect(within(card).getByText('Coffee counter')).toBeTruthy()
 })

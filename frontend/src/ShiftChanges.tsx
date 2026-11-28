@@ -40,16 +40,26 @@ function report(
   else setError(errorMessage(cause))
 }
 
+function isActive(row: ShiftChange) {
+  return row.status === 'pending_target' || row.status === 'pending_manager'
+}
+
 function shiftLabel(shift: PersonalShift) {
   return `${shift.shift_date} · ${shift.start}–${shift.end}`
 }
 
-function RequestDetails({ row }: { row: ShiftChange }) {
+function RequestDetails({
+  row,
+  heading: Heading = 'h5',
+}: {
+  row: ShiftChange
+  heading?: 'h3' | 'h5'
+}) {
   return (
     <>
-      <h4 className="font-semibold capitalize">
+      <Heading className="font-semibold capitalize">
         {row.request_type} · {statusText[row.status]}
-      </h4>
+      </Heading>
       <p className="break-words">
         {row.requester_email} to {row.target_email}
       </p>
@@ -91,6 +101,14 @@ export function PersonalShiftChanges({
   const restoreProposalFocus = useRef(false)
   const [responding, setResponding] = useState<ShiftChange | null>(null)
 
+  const reserved = new Set([
+    ...(lists?.outgoing.filter(isActive).map((row) => row.source_shift_id) ??
+      []),
+    ...(lists?.incoming.filter(isActive).map((row) => row.target_shift_id) ??
+      []),
+  ])
+  const hasEligibleShift = shifts.some((shift) => !reserved.has(shift.id))
+
   useEffect(() => {
     const controller = new AbortController()
     const signal = controller.signal
@@ -121,6 +139,12 @@ export function PersonalShiftChanges({
     const target_id = String(data.get('colleague'))
     if (!source_shift_id || !target_id) {
       setError('Select one of your shifts and a colleague.')
+      return
+    }
+    if (reserved.has(source_shift_id)) {
+      setError(
+        'This shift already has an active request. Check Incoming or Outgoing requests.',
+      )
       return
     }
     setProposal({
@@ -162,7 +186,18 @@ export function PersonalShiftChanges({
       setMessage(result)
       reload()
     } catch (cause) {
-      report(cause, onExpired, setError)
+      if (
+        sent &&
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        cause.message.includes('active request')
+      ) {
+        setProposal(null)
+        reload()
+        setError(
+          'This shift already has an active request. Check Incoming or Outgoing requests.',
+        )
+      } else report(cause, onExpired, setError)
     } finally {
       setBusy(false)
     }
@@ -187,180 +222,246 @@ export function PersonalShiftChanges({
       {!lists && !error && <p role="status">Loading shift requests…</p>}
       {lists && (
         <>
-          {shifts.length === 0 && (
-            <p>No assigned shifts to request for this week.</p>
-          )}
-          {shifts.length > 0 && (
-            <form
-              ref={proposalForm}
-              onSubmit={review}
-              className={proposal ? 'hidden' : 'grid gap-3 sm:grid-cols-2'}
-              aria-describedby="shift-request-explanation"
-              aria-busy={busy}
-              noValidate
+          <nav
+            aria-label="Shift request sections"
+            className="flex flex-wrap gap-2"
+          >
+            {[
+              ['create-shift-request', 'Create request'],
+              ['incoming-shift-requests', 'Incoming requests'],
+              ['outgoing-shift-requests', 'Outgoing requests'],
+            ].map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className="rounded-lg border border-[#cbd8cc] px-3 py-2 font-semibold"
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <section
+            aria-labelledby="create-shift-request"
+            className="space-y-3 border-t border-[#cbd8cc] pt-4"
+          >
+            <h4
+              id="create-shift-request"
+              tabIndex={-1}
+              className="font-serif text-xl"
             >
-              <label>
-                Request type
-                <select className={fieldClass} name="kind">
-                  <option value="cover">Cover</option>
-                  <option value="swap">Swap</option>
-                </select>
-              </label>
-              <label>
-                Your shift
-                <select className={fieldClass} name="shift">
-                  <option value="">Choose your shift</option>
-                  {shifts.map((shift) => (
-                    <option key={shift.id} value={shift.id}>
-                      {shiftLabel(shift)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Colleague
-                <select className={fieldClass} name="colleague">
-                  <option value="">Choose a colleague</option>
-                  {lists.colleagues.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.email}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Optional request note
-                <input className={fieldClass} name="note" maxLength={200} />
-              </label>
-              <div>
-                <button
-                  ref={proposalReviewButton}
-                  className={buttonClass}
-                  disabled={busy}
-                >
-                  Review request
-                </button>
-              </div>
-            </form>
-          )}
-          {proposal && (
-            <section
-              className="space-y-2"
-              aria-labelledby="confirm-shift-request-title"
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') cancelProposal()
-              }}
-            >
-              <ReviewHeading id="confirm-shift-request-title">
-                Confirm shift request
-              </ReviewHeading>
-              <p>
-                Send this {proposal.request_type} request to{' '}
-                {
-                  lists.colleagues.find(
-                    (member) => member.id === proposal.target_id,
-                  )?.email
-                }
-                ?
+              Create a request
+            </h4>
+            {shifts.some((shift) => reserved.has(shift.id)) && (
+              <p className="rounded-lg bg-[#eef3e9] p-3">
+                Shifts with active requests are unavailable for new requests.
+                Check Incoming or Outgoing requests for their status.
               </p>
-              {shifts
-                .filter((shift) => shift.id === proposal.source_shift_id)
-                .map((shift) => (
-                  <div key={shift.id}>
-                    <AssignmentDetails value={shift} />
-                  </div>
-                ))}
-              {proposal.note && <p className="break-words">{proposal.note}</p>}
-              <button
-                className={buttonClass}
-                disabled={busy}
-                onClick={() =>
-                  void mutate(
-                    () => shiftChangeApi.create(organisationId, proposal),
-                    'Request sent.',
-                    true,
-                  )
-                }
+            )}
+            {shifts.length === 0 && (
+              <p>No assigned shifts to request for this week.</p>
+            )}
+            {shifts.length > 0 && (
+              <form
+                ref={proposalForm}
+                onSubmit={review}
+                className={proposal ? 'hidden' : 'grid gap-3 sm:grid-cols-2'}
+                aria-describedby="shift-request-explanation"
+                aria-busy={busy}
+                noValidate
               >
-                Send request
-              </button>{' '}
-              <button
-                className={linkClass}
-                disabled={busy}
-                onClick={cancelProposal}
+                <label>
+                  Request type
+                  <select className={fieldClass} name="kind">
+                    <option value="cover">Cover</option>
+                    <option value="swap">Swap</option>
+                  </select>
+                </label>
+                <label>
+                  Your shift
+                  <select className={fieldClass} name="shift">
+                    <option value="">Choose your shift</option>
+                    {shifts.map((shift) => (
+                      <option
+                        key={shift.id}
+                        value={shift.id}
+                        disabled={reserved.has(shift.id)}
+                      >
+                        {shiftLabel(shift)}
+                        {reserved.has(shift.id) && ' · Active request'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Colleague
+                  <select className={fieldClass} name="colleague">
+                    <option value="">Choose a colleague</option>
+                    {lists.colleagues.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Optional request note
+                  <input className={fieldClass} name="note" maxLength={200} />
+                </label>
+                <div>
+                  <button
+                    ref={proposalReviewButton}
+                    className={buttonClass}
+                    disabled={busy || !hasEligibleShift}
+                  >
+                    Review request
+                  </button>
+                </div>
+              </form>
+            )}
+            {proposal && (
+              <section
+                className="space-y-2"
+                aria-labelledby="confirm-shift-request-title"
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') cancelProposal()
+                }}
               >
-                Cancel request review
-              </button>
-            </section>
-          )}
-          <h4 className="font-serif text-xl">Incoming requests</h4>
-          {!lists.incoming.length && <p>No incoming requests.</p>}
-          <ul className="space-y-2">
-            {lists.incoming.map((row) => (
-              <li key={row.id} className={card}>
-                <RequestDetails row={row} />
-                {row.status === 'pending_target' &&
-                  responding?.id !== row.id && (
+                <ReviewHeading id="confirm-shift-request-title">
+                  Confirm shift request
+                </ReviewHeading>
+                <p>
+                  Send this {proposal.request_type} request to{' '}
+                  {
+                    lists.colleagues.find(
+                      (member) => member.id === proposal.target_id,
+                    )?.email
+                  }
+                  ?
+                </p>
+                {shifts
+                  .filter((shift) => shift.id === proposal.source_shift_id)
+                  .map((shift) => (
+                    <div key={shift.id}>
+                      <AssignmentDetails value={shift} />
+                    </div>
+                  ))}
+                {proposal.note && (
+                  <p className="break-words">{proposal.note}</p>
+                )}
+                <button
+                  className={buttonClass}
+                  disabled={busy || reserved.has(proposal.source_shift_id)}
+                  onClick={() =>
+                    void mutate(
+                      () => shiftChangeApi.create(organisationId, proposal),
+                      'Request sent.',
+                      true,
+                    )
+                  }
+                >
+                  Send request
+                </button>{' '}
+                <button
+                  className={linkClass}
+                  disabled={busy}
+                  onClick={cancelProposal}
+                >
+                  Cancel request review
+                </button>
+              </section>
+            )}
+          </section>
+          <section
+            aria-labelledby="incoming-shift-requests"
+            className="space-y-3 border-t border-[#cbd8cc] pt-4"
+          >
+            <h4
+              id="incoming-shift-requests"
+              tabIndex={-1}
+              className="font-serif text-xl"
+            >
+              Incoming requests
+            </h4>
+            {!lists.incoming.length && <p>No incoming requests.</p>}
+            <ul className="space-y-2">
+              {lists.incoming.map((row) => (
+                <li key={row.id} className={card}>
+                  <RequestDetails row={row} />
+                  {row.status === 'pending_target' &&
+                    responding?.id !== row.id && (
+                      <button
+                        className={linkClass}
+                        disabled={busy}
+                        onClick={() => setResponding(row)}
+                      >
+                        Respond
+                      </button>
+                    )}
+                  {responding?.id === row.id &&
+                    row.status === 'pending_target' && (
+                      <TargetResponse
+                        organisationId={organisationId}
+                        row={row}
+                        busy={busy}
+                        onExpired={onExpired}
+                        onCancel={() => setResponding(null)}
+                        onDecide={(decision, shift) =>
+                          void mutate(
+                            () =>
+                              shiftChangeApi.respond(
+                                organisationId,
+                                row.id,
+                                decision,
+                                shift,
+                              ),
+                            decision === 'accept'
+                              ? 'Accepted. Awaiting manager approval.'
+                              : 'Request declined.',
+                          )
+                        }
+                      />
+                    )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section
+            aria-labelledby="outgoing-shift-requests"
+            className="space-y-3 border-t border-[#cbd8cc] pt-4"
+          >
+            <h4
+              id="outgoing-shift-requests"
+              tabIndex={-1}
+              className="font-serif text-xl"
+            >
+              Outgoing requests
+            </h4>
+            {!lists.outgoing.length && <p>No outgoing requests.</p>}
+            <ul className="space-y-2">
+              {lists.outgoing.map((row) => (
+                <li key={row.id} className={card}>
+                  <RequestDetails row={row} />
+                  {(row.status === 'pending_target' ||
+                    row.status === 'pending_manager') && (
                     <button
                       className={linkClass}
                       disabled={busy}
-                      onClick={() => setResponding(row)}
+                      onClick={() => {
+                        if (window.confirm('Withdraw this shift request?'))
+                          void mutate(
+                            () =>
+                              shiftChangeApi.withdraw(organisationId, row.id),
+                            'Request withdrawn.',
+                          )
+                      }}
                     >
-                      Respond
+                      Withdraw request
                     </button>
                   )}
-                {responding?.id === row.id &&
-                  row.status === 'pending_target' && (
-                    <TargetResponse
-                      organisationId={organisationId}
-                      row={row}
-                      busy={busy}
-                      onExpired={onExpired}
-                      onCancel={() => setResponding(null)}
-                      onDecide={(decision, shift) =>
-                        void mutate(
-                          () =>
-                            shiftChangeApi.respond(
-                              organisationId,
-                              row.id,
-                              decision,
-                              shift,
-                            ),
-                          decision === 'accept'
-                            ? 'Accepted. Awaiting manager approval.'
-                            : 'Request declined.',
-                        )
-                      }
-                    />
-                  )}
-              </li>
-            ))}
-          </ul>
-          <h4 className="font-serif text-xl">Outgoing requests</h4>
-          {!lists.outgoing.length && <p>No outgoing requests.</p>}
-          <ul className="space-y-2">
-            {lists.outgoing.map((row) => (
-              <li key={row.id} className={card}>
-                <RequestDetails row={row} />
-                {(row.status === 'pending_target' ||
-                  row.status === 'pending_manager') && (
-                  <button
-                    className={linkClass}
-                    disabled={busy}
-                    onClick={() => {
-                      if (window.confirm('Withdraw this shift request?'))
-                        void mutate(
-                          () => shiftChangeApi.withdraw(organisationId, row.id),
-                          'Request withdrawn.',
-                        )
-                    }}
-                  >
-                    Withdraw request
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
         </>
       )}
     </section>
@@ -555,7 +656,7 @@ export function ManageShiftChanges({ organisationId, onExpired }: Props) {
       <ul className="space-y-3">
         {rows?.map((row) => (
           <li className={card} key={row.id}>
-            <RequestDetails row={row} />
+            <RequestDetails row={row} heading="h3" />
             <p>Colleague consent recorded.</p>
             <button
               className={linkClass}
@@ -581,23 +682,44 @@ export function ManageShiftChanges({ organisationId, onExpired }: Props) {
           <ReviewHeading id="manager-shift-review-title">
             Proposed assignments
           </ReviewHeading>
-          {review.proposed.map((shift, index) => (
-            <div key={index} className="break-words">
-              <p>
-                {shift.assigned_user_id === review.request.target_id
-                  ? review.request.target_email
-                  : review.request.requester_email}
-              </p>
-              <AssignmentDetails value={shift} />
-              <p>
-                {review.availability[index] !== 'within_hours' && 'Warning: '}
-                {availabilityText[review.availability[index]]}
-              </p>
+          <div className="grid gap-3 xl:grid-cols-2">
+            <div className="rounded-lg border border-[#cbd8cc] p-3">
+              <h4 className="mb-2 font-semibold">Original assignments</h4>
+              <p>{review.request.requester_email}</p>
+              <AssignmentDetails value={review.request.source_snapshot} />
+              {review.request.target_snapshot && (
+                <div className="mt-2">
+                  <p>{review.request.target_email}</p>
+                  <AssignmentDetails value={review.request.target_snapshot} />
+                </div>
+              )}
             </div>
-          ))}
+            <div className="space-y-3 rounded-lg border border-[#cbd8cc] p-3">
+              <h4 className="font-semibold">After approval</h4>
+              {review.proposed.map((shift, index) => (
+                <div key={index} className="break-words">
+                  <p>
+                    {shift.assigned_user_id === review.request.target_id
+                      ? review.request.target_email
+                      : review.request.requester_email}
+                  </p>
+                  <AssignmentDetails value={shift} />
+                  <p>
+                    {review.availability[index] !== 'within_hours' &&
+                      'Warning: '}
+                    {availabilityText[review.availability[index]]}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
           {review.conflicts.map((conflict) => (
-            <p role="alert" key={conflict}>
-              {conflict}
+            <p
+              role="alert"
+              className="rounded-lg border border-[#852a24] p-3 text-[#852a24]"
+              key={conflict}
+            >
+              <strong>Blocks approval:</strong> {conflict}
             </p>
           ))}
           {review.can_decide && (

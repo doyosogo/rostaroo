@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { WorkspaceOverview } from './WorkspaceOverview'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, teamApi } from './api'
 import { MyAvailability, TeamAvailability } from './Availability'
@@ -25,6 +26,30 @@ const expiryFormat = new Intl.DateTimeFormat('en-AU', {
   timeZoneName: 'short',
 })
 
+type WorkspaceView =
+  | 'overview'
+  | 'team'
+  | 'availability'
+  | 'team-availability'
+  | 'time-off'
+  | 'time-off-requests'
+  | 'shift-changes'
+  | 'roster'
+  | 'shifts'
+
+const personalViews = [
+  ['shifts', 'My shifts'],
+  ['availability', 'My availability'],
+  ['time-off', 'My time off'],
+] as const
+const managementViews = [
+  ['team', 'Manage team'],
+  ['team-availability', 'Team availability'],
+  ['roster', 'Weekly roster'],
+  ['time-off-requests', 'Time-off requests'],
+  ['shift-changes', 'Shift change requests'],
+] as const
+
 export function OrganisationDashboard({
   organisation,
   onExpired,
@@ -32,195 +57,169 @@ export function OrganisationDashboard({
   organisation: Organisation
   onExpired: () => void
 }) {
-  const [showTeam, setShowTeam] = useState(false)
-  const [showAvailability, setShowAvailability] = useState(false)
-  const [showTeamAvailability, setShowTeamAvailability] = useState(false)
-  const [showTimeOff, setShowTimeOff] = useState(false)
-  const [showTimeOffRequests, setShowTimeOffRequests] = useState(false)
-  const [showShiftChanges, setShowShiftChanges] = useState(false)
-  const [showRoster, setShowRoster] = useState(false)
-  const [rosterDirty, setRosterDirty] = useState(false)
-  const [showMyShifts, setShowMyShifts] = useState(false)
+  const [view, setView] = useState<WorkspaceView>('overview')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const menu = useRef<HTMLButtonElement>(null)
+  const content = useRef<HTMLElement>(null)
+  const focusView = useRef(false)
   const canManage = organisation.role !== 'employee'
+  const label =
+    [...personalViews, ...managementViews].find(([key]) => key === view)?.[1] ??
+    'Overview'
+  const props = { organisationId: organisation.id, onExpired }
+
+  useEffect(() => {
+    if (!focusView.current) return
+    content.current?.focus()
+    focusView.current = false
+  }, [view])
+
+  function select(next: WorkspaceView) {
+    const target = next === view ? 'overview' : next
+    if (target === view) {
+      setMenuOpen(false)
+      menu.current?.focus()
+      return
+    }
+    if (
+      dirty &&
+      !window.confirm(
+        view === 'availability'
+          ? 'Discard your unsaved availability changes?'
+          : 'Discard your unsaved roster changes?',
+      )
+    )
+      return
+    setDirty(false)
+    setMenuOpen(false)
+    focusView.current = true
+    setView(target)
+  }
+
+  function navigationItem(key: WorkspaceView, text: string) {
+    const current = view === key
+    return (
+      <button
+        key={key}
+        type="button"
+        aria-current={current ? 'page' : undefined}
+        aria-controls="workspace-view"
+        className={`w-full rounded-lg px-3 py-2.5 text-left font-semibold ${current ? 'bg-[#244c3e] text-white' : 'text-[#244c3e] hover:bg-[#dce8dc]'}`}
+        onClick={() => select(key)}
+      >
+        {current && key === 'roster'
+          ? 'Hide weekly roster'
+          : current && key === 'team'
+            ? 'Hide team'
+            : current && key === 'shifts'
+              ? 'Hide my shifts'
+              : text}
+      </button>
+    )
+  }
 
   return (
-    <div className="space-y-6">
-      <section className={panelClass}>
-        <p className="mb-3 font-semibold capitalize text-[#40564c]">
-          {organisation.role} dashboard
-        </p>
-        <h1 className="break-words font-serif text-4xl tracking-tight sm:text-6xl">
-          {organisation.name}
-        </h1>
-        <p className="mt-4">
-          {organisation.suburb}, {organisation.state}
-        </p>
-        {organisation.role === 'employee' ? (
-          <p className="mt-6 border-t border-[#cbd8cc] pt-5">
-            Your membership role is <strong>employee</strong>.
-          </p>
-        ) : (
-          <button
-            type="button"
-            className={`${buttonClass} mt-6`}
-            aria-expanded={showTeam}
-            aria-controls="team-management"
-            onClick={() => setShowTeam(!showTeam)}
-          >
-            {showTeam ? 'Hide team' : 'Manage team'}
-          </button>
-        )}
-        <nav
-          aria-label="Organisation workspace"
-          className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3"
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
+      <aside
+        className="rounded-2xl border border-[#d7e1d6] bg-[#eef3e9] p-3"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && menuOpen) {
+            setMenuOpen(false)
+            menu.current?.focus()
+          }
+        }}
+      >
+        <button
+          ref={menu}
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="workspace-navigation"
+          className="w-full rounded-lg px-3 py-2.5 text-left font-semibold lg:hidden"
+          onClick={() => setMenuOpen(!menuOpen)}
         >
-          <button
-            type="button"
-            className={linkClass}
-            aria-controls="my-time-off"
-            aria-expanded={showTimeOff}
-            onClick={() => setShowTimeOff(!showTimeOff)}
-          >
-            My time off
-          </button>
+          Menu · {label}
+        </button>
+        <nav
+          id="workspace-navigation"
+          aria-label="Organisation workspace"
+          className={`${menuOpen ? 'block' : 'hidden'} space-y-3 lg:block`}
+        >
+          {navigationItem('overview', 'Overview')}
+          <div>
+            <p className="px-3 text-sm font-semibold text-[#40564c]">
+              Personal
+            </p>
+            {personalViews.map(([key, text]) => navigationItem(key, text))}
+          </div>
           {canManage && (
-            <button
-              type="button"
-              className={linkClass}
-              aria-controls="time-off-requests"
-              aria-expanded={showTimeOffRequests}
-              onClick={() => setShowTimeOffRequests(!showTimeOffRequests)}
-            >
-              Time-off requests
-            </button>
-          )}
-          <button
-            type="button"
-            className={linkClass}
-            aria-expanded={showMyShifts}
-            aria-controls="my-shifts"
-            onClick={() => setShowMyShifts(!showMyShifts)}
-          >
-            {showMyShifts ? 'Hide my shifts' : 'My shifts'}
-          </button>
-          <button
-            type="button"
-            className={linkClass}
-            aria-expanded={showAvailability}
-            aria-controls="my-availability"
-            onClick={() => setShowAvailability(true)}
-          >
-            My availability
-          </button>
-          {canManage && (
-            <button
-              type="button"
-              className={linkClass}
-              aria-expanded={showTeamAvailability}
-              aria-controls="team-availability"
-              onClick={() => setShowTeamAvailability(!showTeamAvailability)}
-            >
-              Team availability
-            </button>
-          )}
-          {canManage && (
-            <button
-              type="button"
-              className={`${linkClass}`}
-              aria-expanded={showShiftChanges}
-              aria-controls="manager-shift-changes"
-              onClick={() => setShowShiftChanges(!showShiftChanges)}
-            >
-              Shift change requests
-            </button>
-          )}
-          {canManage && (
-            <button
-              type="button"
-              className={`${linkClass}`}
-              aria-expanded={showRoster}
-              aria-controls="weekly-roster"
-              onClick={() => {
-                if (
-                  showRoster &&
-                  rosterDirty &&
-                  !window.confirm('Discard your unsaved roster changes?')
-                )
-                  return
-                setShowRoster(!showRoster)
-                setRosterDirty(false)
-              }}
-            >
-              {showRoster ? 'Hide weekly roster' : 'Weekly roster'}
-            </button>
+            <div>
+              <p className="px-3 text-sm font-semibold text-[#40564c]">
+                Management
+              </p>
+              {managementViews.map(([key, text]) => navigationItem(key, text))}
+            </div>
           )}
         </nav>
-      </section>
-      {canManage && (
-        <div id="weekly-roster" hidden={!showRoster}>
-          {showRoster && (
-            <WeeklyRoster
-              onDirtyChange={setRosterDirty}
-              organisationId={organisation.id}
+      </aside>
+      <section
+        ref={content}
+        tabIndex={-1}
+        id="workspace-view"
+        aria-label={`${label} workspace`}
+        className="min-w-0"
+      >
+        {view === 'overview' && (
+          <div className={panelClass}>
+            <p className="mb-1 font-semibold capitalize text-[#40564c]">
+              {organisation.role} dashboard
+            </p>
+            <h1 className="font-serif text-3xl tracking-tight sm:text-4xl">
+              {organisation.name}
+            </h1>
+            <p className="mt-1 text-[#40564c]">
+              {organisation.suburb}, {organisation.state}
+            </p>
+            {organisation.role === 'employee' && (
+              <p className="mt-2">
+                Your membership role is <strong>employee</strong>.
+              </p>
+            )}
+            <WorkspaceOverview
+              organisation={organisation}
               onExpired={onExpired}
             />
-          )}
-        </div>
-      )}
-      {canManage && (
-        <div id="manager-shift-changes" hidden={!showShiftChanges}>
-          {showShiftChanges && (
-            <ManageShiftChanges
-              organisationId={organisation.id}
-              onExpired={onExpired}
-            />
-          )}
-        </div>
-      )}
-      <div id="my-time-off" hidden={!showTimeOff}>
-        {showTimeOff && (
-          <MyTimeOff organisationId={organisation.id} onExpired={onExpired} />
+          </div>
         )}
-      </div>
-      {canManage && (
-        <div id="time-off-requests" hidden={!showTimeOffRequests}>
-          {showTimeOffRequests && (
-            <TimeOffManagement
-              organisationId={organisation.id}
-              onExpired={onExpired}
-            />
-          )}
-        </div>
-      )}
-      <div id="my-shifts" hidden={!showMyShifts}>
-        {showMyShifts && (
-          <MyShifts organisationId={organisation.id} onExpired={onExpired} />
+        {view === 'roster' && canManage && (
+          <WeeklyRoster {...props} onDirtyChange={setDirty} />
         )}
-      </div>
-      <div id="my-availability" hidden={!showAvailability}>
-        {showAvailability && (
-          <MyAvailability
-            organisationId={organisation.id}
-            onExpired={onExpired}
-            onClose={() => setShowAvailability(false)}
-          />
-        )}
-      </div>
-      {canManage && (
-        <div id="team-availability" hidden={!showTeamAvailability}>
-          {showTeamAvailability && (
-            <TeamAvailability
-              organisationId={organisation.id}
-              onExpired={onExpired}
-            />
-          )}
-        </div>
-      )}
-      <div id="team-management" hidden={!showTeam}>
-        {showTeam && (
+        {view === 'team' && canManage && (
           <TeamManagement organisation={organisation} onExpired={onExpired} />
         )}
-      </div>
+        {view === 'availability' && (
+          <MyAvailability
+            {...props}
+            onDirtyChange={setDirty}
+            onClose={() => {
+              setDirty(false)
+              focusView.current = true
+              setView('overview')
+            }}
+          />
+        )}
+        {view === 'team-availability' && canManage && (
+          <TeamAvailability {...props} />
+        )}
+        {view === 'time-off' && <MyTimeOff {...props} />}
+        {view === 'time-off-requests' && canManage && (
+          <TimeOffManagement {...props} />
+        )}
+        {view === 'shift-changes' && canManage && (
+          <ManageShiftChanges {...props} />
+        )}
+        {view === 'shifts' && <MyShifts {...props} />}
+      </section>
     </div>
   )
 }

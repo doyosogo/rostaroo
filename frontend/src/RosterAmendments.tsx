@@ -440,24 +440,36 @@ export function RosterAmendments({
               <ReviewHeading id="review-amendment">
                 Confirm schedule change
               </ReviewHeading>
-              {selected && review.action !== 'add' && (
-                <div>
-                  <p>Before · {selected.assigned_email}</p>
-                  <AssignmentDetails value={selected} />
-                </div>
-              )}
-              {review.shift && (
-                <div>
-                  <p>After · {memberName(review.shift.assigned_user_id)}</p>
-                  <AssignmentDetails value={review.shift} />
-                </div>
-              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {selected && review.action !== 'add' && (
+                  <div className="rounded-lg border border-[#cbd8cc] p-3">
+                    <p className="font-semibold">
+                      Before · {selected.assigned_email}
+                    </p>
+                    <AssignmentDetails value={selected} />
+                  </div>
+                )}
+                {review.shift && (
+                  <div className="rounded-lg border border-[#cbd8cc] p-3">
+                    <p className="font-semibold">
+                      After · {memberName(review.shift.assigned_user_id)}
+                    </p>
+                    <AssignmentDetails value={review.shift} />
+                  </div>
+                )}
+              </div>
               {review.action === 'remove' && (
                 <p>This assignment will be removed.</p>
               )}
               <p>Reason · {review.reason}</p>
               {warning && (
-                <p>
+                <p
+                  className={
+                    needsAck
+                      ? 'rounded-lg border border-[#874719] p-3 text-[#874719]'
+                      : undefined
+                  }
+                >
                   {needsAck && 'Warning: '}
                   {warnings[warning]}
                 </p>

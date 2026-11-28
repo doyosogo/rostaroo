@@ -260,6 +260,10 @@ export function TimeOffManagement({ organisationId, onExpired }: Props) {
           <option value="all">All requests</option>
         </select>
       </label>
+      <p className="text-sm text-[#40564c]">
+        A conflicting published assignment must be corrected through a roster
+        amendment before time off can be approved.
+      </p>
       {view.error && (
         <p role="alert" className="text-[#852a24]">
           {view.error}

@@ -540,7 +540,7 @@ export function WeeklyRoster({
         />
       )}
       {week?.roster?.shifts.length === 0 && <p>No shifts assigned yet.</p>}
-      <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
         {days.map((day, index) => {
           const shifts = week?.roster?.shifts
             .filter((shift) => shift.shift_date === day)
@@ -584,11 +584,24 @@ export function WeeklyRoster({
                     key={shift.id}
                     className="space-y-1 rounded-lg border border-[#cbd8cc] bg-[#faf8f1] p-2 text-sm"
                   >
-                    <p className="font-semibold">
+                    <p className="text-base font-bold tabular-nums">
                       {shift.start}–{shift.end}
                     </p>
-                    <p className="break-all">{shift.assigned_email}</p>
-                    {shift.note && <p className="break-words">{shift.note}</p>}
+                    <details className="min-w-0">
+                      <summary className="cursor-pointer font-semibold">
+                        {shift.assigned_email
+                          .split('@')[0]
+                          .replace(/[._-]+/g, ' ')}
+                      </summary>
+                      <p className="mt-1 text-xs text-[#40564c]">
+                        {shift.assigned_email}
+                      </p>
+                    </details>
+                    {shift.note && (
+                      <p className="break-words text-xs text-[#40564c]">
+                        {shift.note}
+                      </p>
+                    )}
                     {shift.availability && (
                       <AvailabilityMessage availability={shift.availability} />
                     )}

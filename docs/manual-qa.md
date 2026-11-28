@@ -41,3 +41,11 @@ Capture synthetic data only. Exclude passwords, session details, invitation code
 4. Mobile My Availability with interval fields visible.
 5. Desktop manager approval or amendment review with feedback visible.
 6. Mobile My Shifts and the shift request form or review. Use two screenshots if needed.
+
+## Milestone 13 follow-up — manual browser verification pending
+
+- [ ] **Workspace navigation** — Compare desktop sidebar and 320/390 px menu. Check the active view, role restrictions, Escape and focus return, logout and the discard prompts when leaving an edited roster or availability form.
+- [ ] **Live overview** — Compare the team count and roster status with the owner views. Compare the employee’s published shift count and availability status with personal views. Check an unassigned week and an API failure.
+- [ ] **Roster and approvals** — Check all seven columns at wide desktop widths and stacked cards at mobile widths. Reveal a full email from a short assignment label. Verify original and proposed panels, advisory acknowledgements and blocking conflicts.
+- [ ] **Shift requests** — Jump between Create, Incoming and Outgoing. Try a published shift with an active request, then withdraw it and refresh. Confirm the shift becomes selectable again. Exercise consent and manager approval with separate profiles.
+- [ ] **Availability** — On a narrow viewport, use two intervals, remove one and try an overlapping interval. Check that labels remain visible, controls are easy to tap and validation is announced.

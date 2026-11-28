@@ -10,6 +10,9 @@ import { ManageShiftChanges, PersonalShiftChanges } from './ShiftChanges'
 import { OrganisationDashboard } from './Team'
 import type { ChangeReview, PersonalShift, ShiftChange } from './api'
 
+// Workflow tests isolate the landing-page requests from the workflow under test.
+vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
+
 const org = 'synthetic-org'
 const onExpired = () => undefined
 const shift: PersonalShift = {
@@ -313,5 +316,27 @@ it('returns from review with Escape, preserving the proposal fields and focus', 
   expect(
     screen.getByLabelText<HTMLInputElement>('Optional request note').value,
   ).toBe('Synthetic note')
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+})
+
+it('labels a shift reserved by an active outgoing request and prevents another proposal', async () => {
+  const fetchMock = mockPersonal([], [consented])
+  personal()
+  const outgoing = await screen.findByRole('region', {
+    name: 'Outgoing requests',
+  })
+  expect(within(outgoing).getByText(/Awaiting manager/)).toBeTruthy()
+  expect(screen.getByRole('region', { name: 'Incoming requests' })).toBeTruthy()
+  expect(
+    screen.getByRole<HTMLOptionElement>('option', { name: /Active request/ })
+      .disabled,
+  ).toBe(true)
+  const form = screen.getByRole('region', { name: 'Create a request' })
+  expect(
+    within(form).getByRole<HTMLButtonElement>('button', {
+      name: 'Review request',
+    }).disabled,
+  ).toBe(true)
+  expect(screen.getByText(/Check Incoming or Outgoing requests/)).toBeTruthy()
   expect(fetchMock).toHaveBeenCalledTimes(3)
 })

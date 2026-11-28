@@ -94,7 +94,7 @@ export default function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 sm:px-12">
+    <div className="mx-auto flex min-h-dvh max-w-[100rem] flex-col px-4 sm:px-12">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:self-start focus:p-2"
@@ -122,7 +122,7 @@ export default function App() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex flex-1 flex-col justify-center py-12 sm:py-20"
+        className={`flex flex-1 flex-col ${session.status === 'authenticated' && session.organisation ? 'py-5 sm:py-8' : 'justify-center py-12 sm:py-20'}`}
       >
         {logoutError && session.status === 'authenticated' && (
           <p role="alert" className="mb-4 text-[#852a24]">

@@ -56,7 +56,11 @@ export function MyAvailability({
   organisationId,
   onExpired,
   onClose,
-}: AvailabilityProps & { onClose: () => void }) {
+  onDirtyChange,
+}: AvailabilityProps & {
+  onClose: () => void
+  onDirtyChange?: (dirty: boolean) => void
+}) {
   const [saved, setSaved] = useState<WeeklyAvailability | null>(null)
   const [days, setDays] = useState<AvailabilityDay[]>(emptyWeek)
   const [loadError, setLoadError] = useState('')
@@ -86,6 +90,7 @@ export function MyAvailability({
   }, [organisationId, onExpired, loadAttempt])
 
   useEffect(() => {
+    onDirtyChange?.(changed)
     if (!changed) return
     function warnBeforeLeaving(event: BeforeUnloadEvent) {
       event.preventDefault()
@@ -93,7 +98,7 @@ export function MyAvailability({
     }
     window.addEventListener('beforeunload', warnBeforeLeaving)
     return () => window.removeEventListener('beforeunload', warnBeforeLeaving)
-  }, [changed])
+  }, [changed, onDirtyChange])
 
   function updateDay(weekday: number, intervals: AvailabilityInterval[]) {
     setDays((current) =>
@@ -196,7 +201,7 @@ export function MyAvailability({
                   className="min-w-0 space-y-3 rounded-xl border border-[#cbd8cc] bg-white p-4"
                 >
                   <legend className="px-1 font-semibold">{label}</legend>
-                  <label className="flex items-center gap-2">
+                  <label className="flex min-h-11 items-center gap-3">
                     <input
                       type="checkbox"
                       aria-label={`${label} available`}
@@ -208,14 +213,25 @@ export function MyAvailability({
                         )
                       }}
                     />
-                    {intervals.length ? 'Available' : 'Unavailable'}
+                    Available to work
+                    {!intervals.length && (
+                      <span
+                        aria-hidden="true"
+                        className="ml-auto text-sm text-[#40564c]"
+                      >
+                        Unavailable
+                      </span>
+                    )}
                   </label>
                   {intervals.map((interval, index) => (
-                    <div key={index} className="flex flex-wrap items-end gap-2">
+                    <div
+                      key={index}
+                      className="grid grid-cols-2 items-end gap-2"
+                    >
                       {(['start', 'end'] as const).map((field) => (
                         <label
                           key={field}
-                          className="min-w-24 flex-1 text-sm font-semibold"
+                          className="min-w-0 text-sm font-semibold"
                         >
                           {field === 'start' ? 'Start' : 'End'}
                           <input
@@ -246,7 +262,7 @@ export function MyAvailability({
                       ))}
                       <button
                         type="button"
-                        className={`${linkClass} py-2 text-sm`}
+                        className={`${linkClass} col-span-2 min-h-11 justify-self-start text-sm`}
                         aria-label={`Remove ${label} interval ${index + 1}`}
                         onClick={() =>
                           updateDay(

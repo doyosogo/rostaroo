@@ -9,6 +9,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Organisation, WeeklyAvailability } from './api'
 import { OrganisationDashboard } from './Team'
 
+// Workflow tests isolate the landing-page requests from the workflow under test.
+vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
+
 const organisation: Organisation = {
   id: 'synthetic-organisation',
   name: 'Example Cafe',
