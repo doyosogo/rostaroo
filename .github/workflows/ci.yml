@@ -56,7 +56,6 @@ jobs:
       POSTGRES_DB: rostaroo_ci_unused
       POSTGRES_USER: rostaroo_ci
       POSTGRES_PASSWORD: ci-disposable-placeholder
-      POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
       ROSTAROO_TEST_DATABASE: rostaroo_ci_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -73,6 +72,10 @@ jobs:
       - run: ruff format --check .
       - run: python -m compileall -q app migrations tests
       - run: python -c 'from app.main import app; app.openapi()'
+      - name: Export PostgreSQL service port
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: printf 'POSTGRES_PORT=%s\n' "$POSTGRES_PORT" >> "$GITHUB_ENV"
       - name: Run tests and migrate the dedicated test database
         run: python -m pytest -q
       - name: Verify migration head and model drift
