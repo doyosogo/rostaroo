@@ -90,6 +90,8 @@ class RosterShift(Timestamps, Base):
             ("shift_date", "="),
             (text("int4range(start_minute, end_minute, '[)')"), "&&"),
             name="ex_roster_shifts_no_overlap",
+            deferrable=True,
+            initially="IMMEDIATE",
             using="gist",
         ),
         Index("ix_roster_shifts_roster_day", "roster_id", "shift_date", "start_minute"),

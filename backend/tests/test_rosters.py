@@ -12,7 +12,15 @@ from sqlalchemy.orm import Session
 from app.api.security import cookie_name
 from app.db.session import get_db
 from app.main import app
-from app.models import Membership, Organisation, RosterAmendment, RosterShift, User, WeeklyRoster
+from app.models import (
+    Membership,
+    Organisation,
+    RosterAmendment,
+    RosterShift,
+    ShiftChangeRequest,
+    User,
+    WeeklyRoster,
+)
 from app.services.auth import DUMMY_HASH, create_session
 from app.services.roster_availability import assess_availability
 
@@ -612,6 +620,7 @@ def committed_draft(test_engine):
     finally:
         app.dependency_overrides.pop(get_db)
         with test_engine.begin() as db:
+            db.execute(delete(ShiftChangeRequest).where(ShiftChangeRequest.organisation_id == org))
             db.execute(delete(RosterAmendment).where(RosterAmendment.organisation_id == org))
             db.execute(delete(WeeklyRoster).where(WeeklyRoster.organisation_id == org))
             db.execute(delete(Organisation).where(Organisation.id == org))
@@ -1192,3 +1201,309 @@ def test_time_off_approval_succeeds_after_published_amendment(client, draft):
     assert approved.json()["status"] == "approved"
     assert client.get(history_url).json() == history
     assert client.get(roster).json() == amended
+
+
+def changes_url(org):
+    return f"/api/organisations/{org}/shift-changes"
+
+
+def propose_change(client, org, source, target, request_type="cover"):
+    return client.post(
+        changes_url(org),
+        json={
+            "request_type": request_type,
+            "source_shift_id": source,
+            "target_id": str(target),
+            "note": "Synthetic schedule request",
+        },
+        headers=HEADERS,
+    )
+
+
+def target_reply(client, org, request, target_shift=None, decision="accept"):
+    return client.post(
+        f"{changes_url(org)}/{request}/target-decision",
+        headers=HEADERS,
+        json={
+            "decision": decision,
+            "target_shift_id": target_shift,
+        },
+    )
+
+
+def manager_reply(client, org, request, *, revision=1, ack=True, decision="approve"):
+    return client.post(
+        f"{changes_url(org)}/{request}/manager-decision",
+        headers=HEADERS,
+        json={
+            "decision": decision,
+            "revision": revision,
+            "acknowledge_warnings": ack,
+        },
+    )
+
+
+def setup_change(client, draft, *, swap=False):
+    org, members, roster = draft
+    owner, source_user, target = (members[role] for role in ("owner", "employee", "manager"))
+    authenticate(client, owner)
+    source = add_for_publication(client, roster, source_user)
+    target_shift = add_for_publication(client, roster, target) if swap else None
+    original = publish(client, roster, ack=True).json()
+    authenticate(client, source_user)
+    response = propose_change(client, org, source["id"], target[0], "swap" if swap else "cover")
+    assert response.status_code == 201
+    row = response.json()
+    assert row["status"] == "pending_target" and row["target_snapshot"] is None
+    return row, original, source, target_shift
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_shift_change_consent_exchange_and_audit(client, draft, swap):
+    org, members, roster = draft
+    row, original, source, target_shift = setup_change(client, draft, swap=swap)
+    request_id = row["id"]
+    base = changes_url(org)
+    assert client.get(base, params={"direction": "outgoing"}).json() == [row]
+    assert client.get(base, params={"direction": "incoming"}).json() == []
+    assert propose_change(client, org, source["id"], members["manager"][0]).status_code == 409
+    assert target_reply(client, org, request_id).status_code == 404
+    assert manager_reply(client, org, request_id).status_code == 403
+
+    authenticate(client, members["owner"])
+    assert client.get(f"{base}/management").json() == []
+    assert manager_reply(client, org, request_id).status_code == 409
+    assert client.get(roster).json() == original
+
+    authenticate(client, members["manager"])
+    assert client.get(base, params={"direction": "incoming"}).json() == [row]
+    if swap:
+        assert target_reply(client, org, request_id, source["id"]).status_code == 404
+        assert target_reply(client, org, request_id).status_code == 422
+    accepted = target_reply(client, org, request_id, target_shift["id"] if target_shift else None)
+    assert accepted.status_code == 200 and accepted.json()["status"] == "pending_manager"
+    assert accepted.json()["target_accepted_at"]
+    assert target_reply(client, org, request_id).status_code == 409
+    assert manager_reply(client, org, request_id).status_code == 403
+
+    authenticate(client, members["owner"])
+    assert client.get(roster).json() == original
+    review = client.get(f"{base}/{request_id}/review").json()
+    assert review["conflicts"] == []
+    assert review["availability"] == ["not_submitted"] * (2 if swap else 1)
+    assert manager_reply(client, org, request_id, revision=2).status_code == 409
+    assert manager_reply(client, org, request_id, ack=False).status_code == 409
+    approved = manager_reply(client, org, request_id)
+    assert approved.status_code == 200 and approved.json()["status"] == "approved"
+    final = client.get(roster).json()
+    assert final["revision"] == (3 if swap else 2) == approved.json()["approved_revision"]
+    for key in ("publisher_email", "published_at", "published_by_user_id"):
+        assert final[key] == original[key]
+    after = {item["id"]: item for item in final["shifts"]}
+    assert after[source["id"]] == {
+        **source,
+        "assigned_user_id": str(members["manager"][0]),
+        "assigned_email": row["target_email"],
+        "availability": None,
+    }
+    if target_shift:
+        assert after[target_shift["id"]] == {
+            **target_shift,
+            "assigned_user_id": str(members["employee"][0]),
+            "assigned_email": row["requester_email"],
+            "availability": None,
+        }
+    audit = client.get(f"{roster}/amendments").json()
+    assert len(audit) == (2 if swap else 1)
+    assert all(item["action"] == "update" and request_id in item["reason"] for item in audit)
+    assert manager_reply(client, org, request_id).status_code == 409
+    assert client.get(f"{roster}/amendments").json() == audit
+    assert personal_history(client, org)["history"] == []
+
+    authenticate(client, members["employee"])
+    employee = personal_history(client, org)
+    assert [item["id"] for item in employee["shifts"]] == (
+        [target_shift["id"]] if target_shift else []
+    )
+    assert len(employee["history"]) == (2 if swap else 1)
+    assert all((item["before"] is None) != (item["after"] is None) for item in employee["history"])
+
+
+def test_shift_changes_privacy_and_terminal_states(client, draft, test_connection):
+    org, members, roster = draft
+    row, original, source, _ = setup_change(client, draft)
+    base = changes_url(org)
+    with Session(test_connection, join_transaction_mode="create_savepoint") as db:
+        _, outsider = seed_org(db, "owner")
+        db.commit()
+
+    client.cookies.clear()
+    assert client.get(f"{base}/{row['id']}").status_code == 401
+    authenticate(client, outsider["owner"])
+    assert client.get(f"{base}/{row['id']}").status_code == 404
+    assert client.get(f"{base}/colleagues").status_code == 404
+    authenticate(client, members["employee"])
+    assert propose_change(client, org, source["id"], outsider["owner"][0]).status_code == 422
+    assert client.get(f"{base}/management").status_code == 403
+    assert client.post(base, json={}, headers={"Origin": HEADERS["Origin"]}).status_code == 403
+    assert (
+        client.post(f"{base}/{row['id']}/withdraw", headers=HEADERS).json()["status"] == "withdrawn"
+    )
+    assert client.post(f"{base}/{row['id']}/withdraw", headers=HEADERS).status_code == 409
+
+    row = propose_change(client, org, source["id"], members["manager"][0]).json()
+    authenticate(client, members["manager"])
+    assert propose_change(client, org, source["id"], members["employee"][0]).status_code == 404
+    assert target_reply(client, org, row["id"], decision="decline").json()["status"] == "declined"
+    assert target_reply(client, org, row["id"]).status_code == 409
+    authenticate(client, members["employee"])
+    row = propose_change(client, org, source["id"], members["manager"][0]).json()
+    authenticate(client, members["manager"])
+    assert target_reply(client, org, row["id"]).status_code == 200
+    authenticate(client, members["owner"])
+    declined = manager_reply(client, org, row["id"], decision="decline")
+    assert declined.status_code == 200 and declined.json()["status"] == "declined"
+    assert manager_reply(client, org, row["id"]).status_code == 409
+    assert client.get(roster).json() == original
+
+
+@pytest.mark.parametrize("blocker", ["overlap", "time_off"])
+def test_shift_change_conflicts_are_hard_errors(client, draft, blocker):
+    org, members, roster = draft
+    source = add_for_publication(client, roster, members["employee"])
+    if blocker == "overlap":
+        add_for_publication(client, roster, members["manager"])
+    else:
+        authenticate(client, members["manager"])
+        off = request_off(client, org).json()["id"]
+        authenticate(client, members["owner"])
+        assert decide_off(client, org, off).status_code == 200
+    original = publish(client, roster, ack=True).json()
+    authenticate(client, members["employee"])
+    row = propose_change(client, org, source["id"], members["manager"][0]).json()
+    authenticate(client, members["manager"])
+    assert target_reply(client, org, row["id"]).status_code == 200
+    authenticate(client, members["owner"])
+    error = "overlapping shift" if blocker == "overlap" else "approved time off"
+    assert error in client.get(f"{changes_url(org)}/{row['id']}/review").json()["conflicts"][0]
+    response = manager_reply(client, org, row["id"])
+    assert response.status_code == 409 and error in response.json()["detail"]
+    assert client.get(roster).json() == original
+    assert client.get(f"{roster}/amendments").json() == []
+
+
+def test_shift_change_rollback_and_stale_amendment(client, draft, test_connection):
+    org, members, roster = draft
+    row, original, source, target_shift = setup_change(client, draft, swap=True)
+    authenticate(client, members["manager"])
+    assert target_reply(client, org, row["id"], target_shift["id"]).status_code == 200
+    authenticate(client, members["owner"])
+
+    def fail_audit(conn, cursor, statement, params, context, executemany):
+        if statement.startswith("INSERT INTO roster_amendments"):
+            raise SQLAlchemyError("Synthetic audit failure")
+
+    event.listen(test_connection, "before_cursor_execute", fail_audit)
+    try:
+        assert manager_reply(client, org, row["id"]).status_code == 500
+    finally:
+        event.remove(test_connection, "before_cursor_execute", fail_audit)
+    assert client.get(roster).json() == original
+    assert client.get(f"{roster}/amendments").json() == []
+    assert client.get(f"{changes_url(org)}/{row['id']}").json()["status"] == "pending_manager"
+    change = amend_roster(
+        client,
+        roster,
+        "update",
+        1,
+        shift_id=source["id"],
+        shift=shift_for(members["employee"], "09:00", "13:00"),
+        acknowledge_warnings=True,
+    )
+    assert change.status_code == 201
+    assert manager_reply(client, org, row["id"]).status_code == 409
+    assert client.get(f"{changes_url(org)}/{row['id']}").json()["status"] == "stale"
+    assert len(client.get(f"{roster}/amendments").json()) == 1
+
+
+@pytest.mark.parametrize("competing_amendment", [False, True])
+def test_shift_change_serializes_concurrent_writes(committed_draft, competing_amendment):
+    members, roster, source = committed_draft
+    org = UUID(roster.split("/")[3])
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["owner"])
+        assert publish(client, roster, ack=True).status_code == 200
+        authenticate(client, members["employee"])
+        row = propose_change(client, org, source["id"], members["manager"][0]).json()
+        authenticate(client, members["manager"])
+        assert target_reply(client, org, row["id"]).status_code == 200
+
+    barrier = Barrier(2)
+
+    def run(amendment):
+        with TestClient(app, base_url="https://testserver") as client:
+            authenticate(client, members["owner"])
+            barrier.wait(timeout=5)
+            if amendment:
+                return amend_roster(client, roster, "remove", shift_id=source["id"])
+            return manager_reply(client, org, row["id"])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        approval = pool.submit(run, False)
+        rival = pool.submit(run, competing_amendment)
+        statuses = sorted(
+            [approval.result(timeout=10).status_code, rival.result(timeout=10).status_code]
+        )
+    assert statuses == ([201, 409] if competing_amendment and statuses[0] == 201 else [200, 409])
+    with TestClient(app, base_url="https://testserver") as client:
+        authenticate(client, members["owner"])
+        assert client.get(roster).json()["revision"] == 2
+        assert len(client.get(f"{roster}/amendments").json()) == 1
+
+
+def test_manager_approves_two_employees_and_cannot_reserve_a_counterpart_twice(
+    client,
+    draft,
+    test_connection,
+):
+    org, members, roster = draft
+    with Session(test_connection, join_transaction_mode="create_savepoint") as db:
+        colleague = User(email=f"colleague-{uuid4().hex}@example.com", password_hash=DUMMY_HASH)
+        db.add(colleague)
+        db.flush()
+        db.add(Membership(organisation_id=org, user_id=colleague.id, role="employee"))
+        colleague_account = (colleague.id, create_session(db, colleague, 60))
+        db.commit()
+
+    source = add_for_publication(client, roster, members["employee"])
+    counterpart = add_for_publication(client, roster, colleague_account)
+    assert publish(client, roster, ack=True).status_code == 200
+    authenticate(client, members["employee"])
+    request = propose_change(client, org, source["id"], colleague_account[0], "swap").json()
+    authenticate(client, colleague_account)
+    competing = propose_change(client, org, counterpart["id"], members["employee"][0]).json()
+    assert target_reply(client, org, request["id"], counterpart["id"]).status_code == 409
+    assert (
+        client.post(f"{changes_url(org)}/{competing['id']}/withdraw", headers=HEADERS).status_code
+        == 200
+    )
+    assert target_reply(client, org, request["id"], counterpart["id"]).status_code == 200
+    assert propose_change(client, org, counterpart["id"], members["employee"][0]).status_code == 409
+    authenticate(client, members["manager"])
+    assert client.get(f"{changes_url(org)}/{request['id']}/review").json()["can_decide"]
+    assert manager_reply(client, org, request["id"]).json()["status"] == "approved"
+
+
+def test_manager_requester_cannot_approve_their_own_change(client, draft):
+    org, members, roster = draft
+    shift = add_for_publication(client, roster, members["manager"])
+    assert publish(client, roster, ack=True).status_code == 200
+    authenticate(client, members["manager"])
+    row = propose_change(client, org, shift["id"], members["employee"][0]).json()
+    authenticate(client, members["employee"])
+    assert target_reply(client, org, row["id"]).status_code == 200
+    authenticate(client, members["manager"])
+    assert not client.get(f"{changes_url(org)}/{row['id']}/review").json()["can_decide"]
+    assert manager_reply(client, org, row["id"]).status_code == 403
+    authenticate(client, members["owner"])
+    assert manager_reply(client, org, row["id"]).status_code == 200

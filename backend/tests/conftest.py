@@ -44,8 +44,10 @@ def test_engine():
                 "roster_shifts",
                 "time_off_requests",
                 "roster_amendments",
+                "shift_change_requests",
             }
-            time_off_only = expected - {"roster_amendments"}
+            amendments_only = expected - {"shift_change_requests"}
+            time_off_only = amendments_only - {"roster_amendments"}
             rosters_only = time_off_only - {"time_off_requests"}
             availability_only = rosters_only - {"weekly_rosters", "roster_shifts"}
             previous = availability_only - {"weekly_availability", "availability_intervals"}
@@ -57,6 +59,7 @@ def test_engine():
                 availability_only,
                 rosters_only,
                 time_off_only,
+                amendments_only,
                 expected,
             ):
                 pytest.fail("The configured test database contains unexpected tables.")

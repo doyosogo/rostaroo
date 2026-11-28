@@ -2,11 +2,11 @@
 
 Rostaroo is a workforce management application for Australian hospitality, starting with cafés, restaurants and small businesses in Adelaide, South Australia. Owners and managers will be able to organise their teams and publish weekly rosters. Employees will be able to see upcoming shifts and manage their availability and requests.
 
-## Milestone 08 · Published roster amendments
+## Milestone 09 · Shift cover and swaps
 
 Owners can register, create an organisation and manage their team. Owners and managers can see the team directory and issue or revoke invitations within their permissions. Invited employees and managers can sign in with the invited email, accept a one-time code and see their organisation membership. The health endpoint still runs without PostgreSQL.
 
-Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Members can also request full-day time off, and authorised reviewers can decide requests. Owners and managers can make reasoned amendments to published rosters. Members can view changes that affect their own shifts. Notifications, shift swaps, payroll, time tracking and staff removal are future work.
+Every organisation member can save recurring weekly availability. Owners and managers can view their team's availability and build a date-specific weekly draft roster. They can add, edit and delete shifts, see availability warnings and resolve assignment overlaps. Owners and managers can publish reviewed drafts, and members can read their own published shifts. Members can also request full-day time off, and authorised reviewers can decide requests. Owners and managers can make reasoned amendments to published rosters. Members can view changes that affect their own shifts. Members can request shift cover or direct swaps, with colleague consent and manager approval. Notifications, payroll, time tracking and staff removal are future work.
 
 ## Stack and layout
 
@@ -99,7 +99,7 @@ docker compose ps db
 
 The database is published on `127.0.0.1` and stores data in the `postgres_data` named volume. Compose reports health using `pg_isready`. Initialisation variables apply when the volume is first created. Editing them later requires coordinating changes with the database inside the existing volume.
 
-Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Revision `0006_time_off` adds the time-off request table and its constraints. Revision `0007_roster_amendments` adds published revision metadata and the amendment audit table. Existing published rosters start at revision 1 and drafts remain at revision 0. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
+Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Revision `0006_time_off` adds the time-off request table and its constraints. Revision `0007_roster_amendments` adds published revision metadata and the amendment audit table. Existing published rosters start at revision 1 and drafts remain at revision 0. Revision `0008_shift_change_requests` adds the consent and decision history and makes the shift overlap check deferrable for atomic swaps. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
 
 ### Verify the live database from Terminal 2
 
@@ -137,7 +137,7 @@ PY
 )
 ```
 
-`alembic current` checks the database's revision state without applying migrations. Expect revision `0007_roster_amendments (head)` when you run `alembic current` without output redirection.
+`alembic current` checks the database's revision state without applying migrations. Expect revision `0008_shift_change_requests (head)` when you run `alembic current` without output redirection.
 
 ## Authentication and organisation access
 
@@ -371,7 +371,58 @@ Employees see only their side of each affected assignment. A reassignment appear
 3. As a manager, amend the shift’s hours and supply a reason. Check the revision and **Change history**, then refresh the employee view and check the new hours.
 4. Reassign or remove the shift. Refresh both employees’ views as applicable to check their personal histories. Try a stale amendment in another manager session or an assignment during approved time off and verify rejection.
 
-There are no automatic notifications. Employees must reopen or refresh Rostaroo to see changes. Managers still need to communicate schedule changes to staff. Future shift swaps can build on the amendment audit trail, but employees cannot initiate swaps in this milestone. Rostaroo does not calculate payroll or Australian award compliance.
+There are no automatic notifications. Employees must reopen or refresh Rostaroo to see changes. Managers still need to communicate schedule changes to staff. Approved cover and swap requests use the same amendment audit trail. Rostaroo does not calculate payroll or Australian award compliance.
+
+## Shift cover and swaps
+
+Under **My shifts → My shift requests**, choose one of your published assignments, a colleague and either **Cover** or **Swap**. An optional note can describe the request. The colleague can decline or accept. For a swap, the colleague chooses one of their own published assignments in the same roster week when accepting. Requesters see the proposal and the counterpart the colleague chose. The colleague directory contains names represented by account emails and IDs. It contains no schedules.
+
+An accepted request waits for a manager to review the original and proposed assignments, eligibility conflicts and availability warnings. Only an owner or manager in the organisation can lodge the final decision, and neither participant can give that decision. A confirmed approval transfers the covered shift or exchanges the two swap assignees. Dates, hours and assignment notes stay with their original shifts.
+
+| State | Meaning |
+| --- | --- |
+| Pending target | The requester has proposed the change. The colleague can accept or decline. |
+| Pending manager | The colleague consented. A manager can approve or decline. |
+| Approved | The exchange and audit records committed. |
+| Declined | The colleague or a manager declined. |
+| Withdrawn | The requester cancelled before final approval. |
+| Stale | The published revision changed. A new request and renewed consent are required. |
+
+Terminal states cannot be reversed. Both pending states allow withdrawal by the requester. A pending request tied to an older revision appears as stale on reads, and an attempted transition records the stale outcome and returns HTTP 409. Even an amendment to another shift in the same week invalidates pending requests for that revision. This keeps consent tied to a single reviewed published roster.
+
+### API
+
+All paths below are relative to `/api/organisations/{id}/shift-changes`.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /colleagues` | List minimal organisation member identities for selection |
+| `POST /` | Propose a cover or swap for your own published shift |
+| `GET /?direction=incoming` or `outgoing` | List requests involving the signed-in member in that role |
+| `GET /{request_id}` | Read a request as a participant, or as a manager after colleague consent |
+| `POST /{request_id}/target-decision` | Accept or decline as the selected colleague. A swap acceptance supplies the colleague’s own shift ID |
+| `POST /{request_id}/withdraw` | Withdraw a pending outgoing request |
+| `GET /management` and `GET /{request_id}/review` | List and review consented requests as a manager |
+| `POST /{request_id}/manager-decision` | Approve or decline using the reviewed revision. Approval with availability warnings requires acknowledgement |
+
+Write endpoints use the existing cookie session and CSRF checks. The server scopes requests and assignments to the organisation and takes identity from the session.
+
+### Storage, approval and audit
+
+Migration `0008_shift_change_requests` adds a table linked to the published roster and both memberships. It retains scheduling snapshots and shift IDs even if an assignment is later removed. Matching active requests are reserved under the roster lock, with partial unique indexes protecting source and counterpart slots at each revision.
+
+Approval locks the roster first and the two memberships in a consistent order. This coordinates with ordinary roster amendments and uses the same membership lock as time-off approval. Within the transaction it checks consent, revision, ownership, overlapping shifts, approved time off and availability. A two-way exchange briefly defers PostgreSQL’s overlap constraint, then validates it immediately after both writes. The constraint remains immediate for other writes.
+
+The request, assignments, revision and audit rows commit together. A cover adds one amendment revision. A swap adds two consecutive revisions, one for each assignment, in the same transaction. Each audit entry references the approved request, and the request stores the final revision. The original publication timestamp and publisher are retained. Employee history uses the existing personal amendment filter.
+
+### Local walkthrough
+
+1. Apply `alembic upgrade head`, start both apps and use synthetic accounts. Create an organisation with two employees and publish a week with a shift for each.
+2. As employee A, open **My shifts → My shift requests**. Propose a swap with employee B. As B, select one of your own shifts in that week and accept. Both schedules should still show the original assignments.
+3. As the owner, open **Shift change requests**, review the proposal, acknowledge any availability warnings and confirm approval. Refresh both personal schedules and check their change histories.
+4. Repeat with a cover request and check that only the selected assignment transfers. To check stale handling, amend a roster after consent and retry the old approval. Create a new request for the new revision.
+
+There are no notifications. Staff must reopen or refresh Rostaroo to see requests and schedule changes. Cross-week swaps, partial coverage, payroll, Australian awards and leave entitlements are outside this workflow.
 
 ## Tests and checks
 

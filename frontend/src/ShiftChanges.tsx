@@ -1,0 +1,603 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ApiError, fetchMyShifts, shiftChangeApi } from './api'
+import type {
+  ChangeReview,
+  ChangeType,
+  PersonalShift,
+  ShiftChange,
+  ShiftAvailability,
+} from './api'
+import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
+import { AssignmentDetails } from './RosterAmendments'
+
+const panel =
+  'space-y-4 rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-4 sm:p-7'
+const card = 'space-y-2 rounded-xl border border-[#cbd8cc] bg-white p-4'
+const statusText: Record<ShiftChange['status'], string> = {
+  pending_target: 'Awaiting colleague',
+  pending_manager: 'Awaiting manager',
+  approved: 'Approved',
+  declined: 'Declined',
+  withdrawn: 'Withdrawn',
+  stale: 'Stale · roster changed',
+}
+const availabilityText: Record<ShiftAvailability, string> = {
+  not_submitted: 'Availability not submitted',
+  unavailable: 'Unavailable that day',
+  outside_hours: 'Outside submitted availability',
+  within_hours: 'Within submitted availability',
+}
+type Props = { organisationId: string; onExpired: () => void }
+
+function report(
+  cause: unknown,
+  onExpired: () => void,
+  setError: (message: string) => void,
+) {
+  if (cause instanceof ApiError && cause.status === 401) onExpired()
+  else setError(errorMessage(cause))
+}
+
+function shiftLabel(shift: PersonalShift) {
+  return `${shift.shift_date} · ${shift.start}–${shift.end}`
+}
+
+function RequestDetails({ row }: { row: ShiftChange }) {
+  return (
+    <>
+      <h4 className="font-semibold capitalize">
+        {row.request_type} · {statusText[row.status]}
+      </h4>
+      <p className="break-words">
+        {row.requester_email} to {row.target_email}
+      </p>
+      <div>
+        Requested shift · <AssignmentDetails value={row.source_snapshot} />
+      </div>
+      {row.target_snapshot && (
+        <div>
+          Offered in return · <AssignmentDetails value={row.target_snapshot} />
+        </div>
+      )}
+      {row.note && <p className="break-words">Request note · {row.note}</p>}
+      {row.manager_response && (
+        <p className="break-words">Manager response · {row.manager_response}</p>
+      )}
+    </>
+  )
+}
+
+export function PersonalShiftChanges({
+  organisationId,
+  onExpired,
+  shifts,
+}: Props & { shifts: PersonalShift[] }) {
+  const [lists, setLists] = useState<{
+    incoming: ShiftChange[]
+    outgoing: ShiftChange[]
+    colleagues: { id: string; email: string }[]
+  } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [proposal, setProposal] = useState<
+    Parameters<typeof shiftChangeApi.create>[1] | null
+  >(null)
+  const [responding, setResponding] = useState<ShiftChange | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const signal = controller.signal
+    void Promise.all([
+      shiftChangeApi.list(organisationId, 'incoming', signal),
+      shiftChangeApi.list(organisationId, 'outgoing', signal),
+      shiftChangeApi.colleagues(organisationId, signal),
+    ])
+      .then(([incoming, outgoing, colleagues]) => {
+        if (!signal.aborted) setLists({ incoming, outgoing, colleagues })
+      })
+      .catch((cause: unknown) => {
+        if (!signal.aborted) report(cause, onExpired, setError)
+      })
+    return () => controller.abort()
+  }, [organisationId, onExpired, attempt])
+
+  function reload() {
+    setError('')
+    setLists(null)
+    setAttempt((value) => value + 1)
+  }
+
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    const data = new FormData(event.currentTarget)
+    const source_shift_id = String(data.get('shift'))
+    const target_id = String(data.get('colleague'))
+    if (!source_shift_id || !target_id) {
+      setError('Select one of your shifts and a colleague.')
+      return
+    }
+    setProposal({
+      request_type: data.get('kind') as ChangeType,
+      source_shift_id,
+      target_id,
+      note: String(data.get('note')).trim(),
+    })
+  }
+
+  async function mutate(action: () => Promise<ShiftChange>, result: string) {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await action()
+      setProposal(null)
+      setResponding(null)
+      setMessage(result)
+      reload()
+    } catch (cause) {
+      report(cause, onExpired, setError)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={card} aria-label="My shift requests">
+      <h3 className="font-serif text-2xl">My shift requests</h3>
+      <p>
+        Colleague acceptance leaves the roster unchanged until a manager
+        approves. Reopen or refresh to see updates.
+      </p>
+      {error && (
+        <p role="alert" className="text-[#852a24]">
+          {error}
+        </p>
+      )}
+      {message && <p role="status">{message}</p>}
+      <button className={linkClass} disabled={busy} onClick={reload}>
+        Refresh requests
+      </button>
+      {!lists && !error && <p role="status">Loading shift requests…</p>}
+      {lists && (
+        <>
+          {shifts.length === 0 && (
+            <p>No assigned shifts to request for this week.</p>
+          )}
+          {shifts.length > 0 && !proposal && (
+            <form
+              onSubmit={review}
+              className="grid gap-3 sm:grid-cols-2"
+              noValidate
+            >
+              <label>
+                Request type
+                <select className={fieldClass} name="kind">
+                  <option value="cover">Cover</option>
+                  <option value="swap">Swap</option>
+                </select>
+              </label>
+              <label>
+                Your shift
+                <select className={fieldClass} name="shift">
+                  <option value="">Choose your shift</option>
+                  {shifts.map((shift) => (
+                    <option key={shift.id} value={shift.id}>
+                      {shiftLabel(shift)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Colleague
+                <select className={fieldClass} name="colleague">
+                  <option value="">Choose a colleague</option>
+                  {lists.colleagues.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.email}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Optional request note
+                <input className={fieldClass} name="note" maxLength={200} />
+              </label>
+              <div>
+                <button className={buttonClass} disabled={busy}>
+                  Review request
+                </button>
+              </div>
+            </form>
+          )}
+          {proposal && (
+            <section className="space-y-2" aria-label="Confirm shift request">
+              <p>
+                Send this {proposal.request_type} request to{' '}
+                {
+                  lists.colleagues.find(
+                    (member) => member.id === proposal.target_id,
+                  )?.email
+                }
+                ?
+              </p>
+              {shifts
+                .filter((shift) => shift.id === proposal.source_shift_id)
+                .map((shift) => (
+                  <div key={shift.id}>
+                    <AssignmentDetails value={shift} />
+                  </div>
+                ))}
+              {proposal.note && <p className="break-words">{proposal.note}</p>}
+              <button
+                className={buttonClass}
+                disabled={busy}
+                onClick={() =>
+                  void mutate(
+                    () => shiftChangeApi.create(organisationId, proposal),
+                    'Request sent.',
+                  )
+                }
+              >
+                Send request
+              </button>{' '}
+              <button
+                className={linkClass}
+                disabled={busy}
+                onClick={() => setProposal(null)}
+              >
+                Cancel request review
+              </button>
+            </section>
+          )}
+          <h4 className="font-serif text-xl">Incoming requests</h4>
+          {!lists.incoming.length && <p>No incoming requests.</p>}
+          <ul className="space-y-2">
+            {lists.incoming.map((row) => (
+              <li key={row.id} className={card}>
+                <RequestDetails row={row} />
+                {row.status === 'pending_target' &&
+                  responding?.id !== row.id && (
+                    <button
+                      className={linkClass}
+                      disabled={busy}
+                      onClick={() => setResponding(row)}
+                    >
+                      Respond
+                    </button>
+                  )}
+                {responding?.id === row.id &&
+                  row.status === 'pending_target' && (
+                    <TargetResponse
+                      organisationId={organisationId}
+                      row={row}
+                      busy={busy}
+                      onExpired={onExpired}
+                      onCancel={() => setResponding(null)}
+                      onDecide={(decision, shift) =>
+                        void mutate(
+                          () =>
+                            shiftChangeApi.respond(
+                              organisationId,
+                              row.id,
+                              decision,
+                              shift,
+                            ),
+                          decision === 'accept'
+                            ? 'Accepted. Awaiting manager approval.'
+                            : 'Request declined.',
+                        )
+                      }
+                    />
+                  )}
+              </li>
+            ))}
+          </ul>
+          <h4 className="font-serif text-xl">Outgoing requests</h4>
+          {!lists.outgoing.length && <p>No outgoing requests.</p>}
+          <ul className="space-y-2">
+            {lists.outgoing.map((row) => (
+              <li key={row.id} className={card}>
+                <RequestDetails row={row} />
+                {(row.status === 'pending_target' ||
+                  row.status === 'pending_manager') && (
+                  <button
+                    className={linkClass}
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm('Withdraw this shift request?'))
+                        void mutate(
+                          () => shiftChangeApi.withdraw(organisationId, row.id),
+                          'Request withdrawn.',
+                        )
+                    }}
+                  >
+                    Withdraw request
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+function TargetResponse({
+  organisationId,
+  row,
+  busy,
+  onExpired,
+  onCancel,
+  onDecide,
+}: Props & {
+  row: ShiftChange
+  busy: boolean
+  onCancel: () => void
+  onDecide: (decision: 'accept' | 'decline', shift?: string) => void
+}) {
+  const swap = row.request_type === 'swap'
+  const [shifts, setShifts] = useState<PersonalShift[] | null>(null)
+  const [choice, setChoice] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!swap) return
+    const controller = new AbortController()
+    void fetchMyShifts(organisationId, row.week_start_date, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setShifts(data.shifts)
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) report(cause, onExpired, setError)
+      })
+    return () => controller.abort()
+  }, [organisationId, row.week_start_date, swap, onExpired])
+
+  return (
+    <div className="space-y-2">
+      <p>Accepting sends this request to a manager for final approval.</p>
+      {error && <p role="alert">{error}</p>}
+      {swap && !shifts && !error && (
+        <p role="status">Loading your eligible shifts…</p>
+      )}
+      {swap && shifts && (
+        <label className="block">
+          Your shift to offer
+          <select
+            className={fieldClass}
+            value={choice}
+            disabled={busy}
+            onChange={(event) => setChoice(event.target.value)}
+          >
+            <option value="">Choose your shift in this week</option>
+            {shifts.map((shift) => (
+              <option value={shift.id} key={shift.id}>
+                {shiftLabel(shift)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {swap && shifts?.length === 0 && (
+        <p>You have no published shifts in this roster week to offer.</p>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <button
+          className={buttonClass}
+          disabled={busy || (swap && !choice)}
+          onClick={() => onDecide('accept', swap ? choice : undefined)}
+        >
+          Accept request
+        </button>
+        <button
+          className={linkClass}
+          disabled={busy}
+          onClick={() => onDecide('decline')}
+        >
+          Decline request
+        </button>
+        <button className={linkClass} disabled={busy} onClick={onCancel}>
+          Cancel response
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function ManageShiftChanges({ organisationId, onExpired }: Props) {
+  const [rows, setRows] = useState<ShiftChange[] | null>(null)
+  const [review, setReview] = useState<ChangeReview | null>(null)
+  const [selected, setSelected] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [ack, setAck] = useState(false)
+  const [response, setResponse] = useState('')
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const needsAck =
+    review?.availability.some((status) => status !== 'within_hours') ?? false
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void shiftChangeApi
+      .list(organisationId, 'management', controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setRows(data)
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) report(cause, onExpired, setError)
+      })
+    return () => controller.abort()
+  }, [organisationId, onExpired, attempt])
+
+  useEffect(() => {
+    if (!selected) return
+    const controller = new AbortController()
+    void shiftChangeApi
+      .review(organisationId, selected, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setReview(data)
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) report(cause, onExpired, setError)
+      })
+    return () => controller.abort()
+  }, [organisationId, selected, onExpired, attempt])
+
+  function reload() {
+    setRows(null)
+    setReview(null)
+    setAck(false)
+    setError('')
+    setAttempt((value) => value + 1)
+  }
+
+  async function decide(decision: 'approve' | 'decline') {
+    if (!review?.can_decide) return
+    if (
+      !window.confirm(
+        `${decision === 'approve' ? 'Approve' : 'Decline'} this shift change?`,
+      )
+    )
+      return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const saved = await shiftChangeApi.decide(
+        organisationId,
+        review.request.id,
+        {
+          decision,
+          revision: review.request.roster_revision,
+          acknowledge_warnings: ack,
+          manager_response: response.trim(),
+        },
+      )
+      setMessage(
+        saved.status === 'approved'
+          ? 'Approved. The published schedule has changed.'
+          : 'Request declined.',
+      )
+      setSelected('')
+      reload()
+    } catch (cause) {
+      report(cause, onExpired, setError)
+      if (cause instanceof ApiError && cause.status === 409) setReview(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className={panel} aria-label="Shift change requests">
+      <h2 className="font-serif text-3xl">Shift change requests</h2>
+      {error && (
+        <p role="alert" className="text-[#852a24]">
+          {error}
+        </p>
+      )}
+      {message && <p role="status">{message}</p>}
+      <button className={linkClass} onClick={reload} disabled={busy}>
+        Reload shift requests
+      </button>
+      {!rows && !error && <p role="status">Loading manager requests…</p>}
+      {rows?.length === 0 && <p>No consented requests to review.</p>}
+      <ul className="space-y-3">
+        {rows?.map((row) => (
+          <li className={card} key={row.id}>
+            <RequestDetails row={row} />
+            <p>Colleague consent recorded.</p>
+            <button
+              className={linkClass}
+              disabled={busy || selected === row.id}
+              onClick={() => {
+                setError('')
+                setReview(null)
+                setAck(false)
+                setResponse('')
+                setSelected(row.id)
+              }}
+            >
+              Review request
+            </button>
+          </li>
+        ))}
+      </ul>
+      {selected && !review && !error && (
+        <p role="status">Loading assignment review…</p>
+      )}
+      {review && (
+        <section className={card} aria-label="Manager shift review">
+          <h3 className="font-serif text-2xl">Proposed assignments</h3>
+          {review.proposed.map((shift, index) => (
+            <div key={index} className="break-words">
+              <p>
+                {shift.assigned_user_id === review.request.target_id
+                  ? review.request.target_email
+                  : review.request.requester_email}
+              </p>
+              <AssignmentDetails value={shift} />
+              <p>
+                {review.availability[index] !== 'within_hours' && 'Warning: '}
+                {availabilityText[review.availability[index]]}
+              </p>
+            </div>
+          ))}
+          {review.conflicts.map((conflict) => (
+            <p role="alert" key={conflict}>
+              {conflict}
+            </p>
+          ))}
+          {review.can_decide && (
+            <>
+              {needsAck && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={ack}
+                    disabled={busy}
+                    onChange={(event) => setAck(event.target.checked)}
+                  />
+                  I acknowledge availability warnings.
+                </label>
+              )}
+              <label>
+                Optional manager response
+                <input
+                  className={fieldClass}
+                  value={response}
+                  maxLength={200}
+                  disabled={busy}
+                  onChange={(event) => setResponse(event.target.value)}
+                />
+              </label>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  className={buttonClass}
+                  disabled={
+                    busy || review.conflicts.length > 0 || (needsAck && !ack)
+                  }
+                  onClick={() => void decide('approve')}
+                >
+                  Approve shift change
+                </button>
+                <button
+                  className={linkClass}
+                  disabled={busy}
+                  onClick={() => void decide('decline')}
+                >
+                  Decline shift change
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </section>
+  )
+}

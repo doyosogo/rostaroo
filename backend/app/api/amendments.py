@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api.availability_schemas import as_clock
 from app.api.roster_schemas import (
@@ -46,6 +47,37 @@ def snapshot(shift: RosterShift) -> dict:
         end=as_clock(shift.end_minute),
         note=shift.note,
     ).model_dump(mode="json")
+
+
+def record_amendment(
+    db: Session,
+    roster: WeeklyRoster,
+    shift: RosterShift,
+    *,
+    actor_id: UUID,
+    action: str,
+    reason: str,
+    before: dict | None,
+    after: dict | None,
+    now: datetime,
+) -> None:
+    roster.revision += 1
+    roster.last_amended_at = roster.updated_at = now
+    db.add(
+        RosterAmendment(
+            roster_id=roster.id,
+            organisation_id=roster.organisation_id,
+            week_start_date=roster.week_start_date,
+            revision=roster.revision,
+            action=action,
+            shift_id=shift.id,
+            before=before,
+            after=after,
+            amended_by_user_id=actor_id,
+            reason=reason,
+            created_at=now,
+        )
+    )
 
 
 @router.get("")
@@ -140,22 +172,16 @@ def amend(
             db.add(shift)
             after = snapshot(shift)
         db.flush()
-        roster.revision += 1
-        roster.last_amended_at = roster.updated_at = now
-        db.add(
-            RosterAmendment(
-                roster_id=roster.id,
-                organisation_id=organisation_id,
-                week_start_date=roster.week_start_date,
-                revision=roster.revision,
-                action=payload.action,
-                shift_id=shift.id,
-                before=before,
-                after=after,
-                amended_by_user_id=user.id,
-                reason=payload.reason,
-                created_at=now,
-            )
+        record_amendment(
+            db,
+            roster,
+            shift,
+            actor_id=user.id,
+            action=payload.action,
+            reason=payload.reason,
+            before=before,
+            after=after,
+            now=now,
         )
         result = roster_view(db, roster)
         db.commit()

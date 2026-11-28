@@ -359,3 +359,97 @@ export const amendmentApi = {
   amend: (org: string, roster: string, body: AmendmentInput) =>
     request<RosterDetail>(amendmentPath(org, roster), { method: 'POST', body }),
 }
+
+export type ChangeStatus =
+  | 'pending_target'
+  | 'pending_manager'
+  | 'approved'
+  | 'declined'
+  | 'withdrawn'
+  | 'stale'
+export type ChangeType = 'cover' | 'swap'
+export type ShiftChange = {
+  id: string
+  status: ChangeStatus
+  request_type: ChangeType
+  week_start_date: string
+  roster_revision: number
+  approved_revision: number | null
+  requester_id: string
+  requester_email: string
+  target_id: string
+  target_email: string
+  source_shift_id: string
+  target_shift_id: string | null
+  source_snapshot: AssignmentSnapshot
+  target_snapshot: AssignmentSnapshot | null
+  note: string | null
+  manager_response: string | null
+  target_accepted_at: string | null
+}
+type Proposal = {
+  request_type: ChangeType
+  source_shift_id: string
+  target_id: string
+  note: string
+}
+export type ChangeReview = {
+  can_decide: boolean
+  request: ShiftChange
+  proposed: AssignmentSnapshot[]
+  availability: ShiftAvailability[]
+  conflicts: string[]
+}
+
+function changesPath(org: string) {
+  return `/organisations/${org}/shift-changes`
+}
+
+export const shiftChangeApi = {
+  list: (
+    org: string,
+    view: 'incoming' | 'outgoing' | 'management',
+    signal: AbortSignal,
+  ) =>
+    request<ShiftChange[]>(
+      changesPath(org) +
+        (view === 'management' ? '/management' : `?direction=${view}`),
+      { signal },
+    ),
+  colleagues: (org: string, signal: AbortSignal) =>
+    request<{ id: string; email: string }[]>(changesPath(org) + '/colleagues', {
+      signal,
+    }),
+  create: (org: string, body: Proposal) =>
+    request<ShiftChange>(changesPath(org), { method: 'POST', body }),
+  respond: (
+    org: string,
+    id: string,
+    decision: 'accept' | 'decline',
+    targetShift?: string,
+  ) =>
+    request<ShiftChange>(`${changesPath(org)}/${id}/target-decision`, {
+      method: 'POST',
+      body: { decision, target_shift_id: targetShift },
+    }),
+  withdraw: (org: string, id: string) =>
+    request<ShiftChange>(`${changesPath(org)}/${id}/withdraw`, {
+      method: 'POST',
+    }),
+  review: (org: string, id: string, signal?: AbortSignal) =>
+    request<ChangeReview>(`${changesPath(org)}/${id}/review`, { signal }),
+  decide: (
+    org: string,
+    id: string,
+    body: {
+      decision: 'approve' | 'decline'
+      revision: number
+      acknowledge_warnings: boolean
+      manager_response: string
+    },
+  ) =>
+    request<ShiftChange>(`${changesPath(org)}/${id}/manager-decision`, {
+      method: 'POST',
+      body,
+    }),
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, fetchMyShifts } from './api'
+import { PersonalShiftChanges } from './ShiftChanges'
 import { AssignmentDetails } from './RosterAmendments'
 import type { PersonalSchedule } from './api'
 import { errorMessage, linkClass } from './Forms'
@@ -18,6 +19,7 @@ export function MyShifts({
   organisationId: string
   onExpired: () => void
 }) {
+  const [showRequests, setShowRequests] = useState(false)
   const [monday, setMonday] = useState(currentMonday)
   const [schedule, setSchedule] = useState<PersonalSchedule | null>(null)
   const [error, setError] = useState('')
@@ -88,6 +90,24 @@ export function MyShifts({
           </button>
         )}
       </nav>
+      <button
+        className={linkClass}
+        aria-expanded={showRequests}
+        aria-controls="personal-shift-requests"
+        onClick={() => setShowRequests(!showRequests)}
+      >
+        My shift requests
+      </button>
+      <div id="personal-shift-requests" hidden={!showRequests}>
+        {showRequests && (
+          <PersonalShiftChanges
+            key={monday}
+            organisationId={organisationId}
+            onExpired={onExpired}
+            shifts={schedule?.shifts ?? []}
+          />
+        )}
+      </div>
       {!schedule && !error && <p role="status">Loading your shifts…</p>}
       {error && (
         <div className="space-y-2">

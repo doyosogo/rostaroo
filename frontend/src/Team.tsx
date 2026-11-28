@@ -4,6 +4,7 @@ import { ApiError, teamApi } from './api'
 import { MyAvailability, TeamAvailability } from './Availability'
 import { WeeklyRoster } from './Roster'
 import { MyTimeOff, TimeOffManagement } from './TimeOff'
+import { ManageShiftChanges } from './ShiftChanges'
 import { MyShifts } from './MyShifts'
 import type {
   CreatedInvitation,
@@ -36,6 +37,7 @@ export function OrganisationDashboard({
   const [showTeamAvailability, setShowTeamAvailability] = useState(false)
   const [showTimeOff, setShowTimeOff] = useState(false)
   const [showTimeOffRequests, setShowTimeOffRequests] = useState(false)
+  const [showShiftChanges, setShowShiftChanges] = useState(false)
   const [showRoster, setShowRoster] = useState(false)
   const [showMyShifts, setShowMyShifts] = useState(false)
   const canManage = organisation.role !== 'employee'
@@ -121,6 +123,17 @@ export function OrganisationDashboard({
         {canManage && (
           <button
             type="button"
+            className={`${linkClass} mt-4 mr-4`}
+            aria-expanded={showShiftChanges}
+            aria-controls="manager-shift-changes"
+            onClick={() => setShowShiftChanges(!showShiftChanges)}
+          >
+            Shift change requests
+          </button>
+        )}
+        {canManage && (
+          <button
+            type="button"
             className={`${linkClass} mt-4`}
             aria-expanded={showRoster}
             aria-controls="weekly-roster"
@@ -134,6 +147,16 @@ export function OrganisationDashboard({
         <div id="weekly-roster" hidden={!showRoster}>
           {showRoster && (
             <WeeklyRoster
+              organisationId={organisation.id}
+              onExpired={onExpired}
+            />
+          )}
+        </div>
+      )}
+      {canManage && (
+        <div id="manager-shift-changes" hidden={!showShiftChanges}>
+          {showShiftChanges && (
+            <ManageShiftChanges
               organisationId={organisation.id}
               onExpired={onExpired}
             />
