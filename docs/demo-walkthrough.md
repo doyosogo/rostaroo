@@ -5,7 +5,7 @@
 ## Start the demo
 
 1. Install the dependencies from the [local setup guide](../README.md#local-setup). Create the ignored root `.env` from `.env.example` if needed. Keep the default database name `rostaroo` and database role `rostaroo_local` for this demo.
-2. In that ignored file, set `ROSTAROO_ENABLE_DEMO_SEED=true` and set `ROSTAROO_DEMO_PASSWORD` to a locally chosen password of 15–128 characters. Use a password dedicated to this local demo.
+2. If Banksia Café Demo has already been seeded, start PostgreSQL and check migrations, then skip the seed command. For a first seed, set `ROSTAROO_ENABLE_DEMO_SEED=true` and a locally chosen `ROSTAROO_DEMO_PASSWORD` of 15–128 characters in the ignored root `.env`. Use a password dedicated to this local demo.
 
 From the repository root:
 
@@ -14,6 +14,11 @@ git check-ignore .env
 docker compose config --quiet
 docker compose up -d --wait db
 (cd backend && .venv/bin/alembic upgrade head)
+```
+
+For a first seed only, run:
+
+```sh
 (cd backend && .venv/bin/python -m app.demo_seed)
 ```
 
@@ -29,7 +34,7 @@ Start the API and frontend in separate terminals from the repository root:
 (cd frontend && npm run dev)
 ```
 
-Open `http://127.0.0.1:5173`. Use a separate browser profile for each account so their cookies remain independent. Use the same hostname in every profile to match the local API configuration.
+Open `http://127.0.0.1:5173`. Keep the owner, Employee A and Employee B in separate browser profiles so their cookies remain independent. If you use one profile, log out before switching accounts. Use `127.0.0.1` in every profile to match the local API configuration.
 
 | Role | Synthetic email |
 | --- | --- |
@@ -49,7 +54,8 @@ Each account uses the password set locally before the first successful seed.
 
 ## Actions for the reviewer
 
+- Sign in as the owner and check the dashboard navigation, Team, Team Availability and the published roster's Change history. As Employee A, open My Availability and My Shifts. Confirm the published Saturday assignment shows the changed note and personal history.
 - Approve the pre-seeded cover as the owner. Refresh both employee schedules and check that Thursday transferred and appears in their histories. Review it before proceeding, since approval changes the roster revision.
 - Propose a new swap using employee A's Saturday shift. As B, accept and select your Sunday shift. Verify the assignments remain unchanged until an eligible manager approves. Review and acknowledge any availability warnings before approval.
-- Approve the pending time-off request and try to schedule that employee on its date in the draft. The server should reject the assignment.
+- As Employee A, open My Time Off and verify the Monday request is pending. As the owner, approve it and try to schedule that employee on its date in the draft. The server should reject the assignment. Refresh as Employee A and verify the request now shows Approved.
 - Use the draft week to review publication and verify the employee profile sees new assignments after refreshing. To practise invitations, register a new synthetic `example.com` address and share its invitation code manually.

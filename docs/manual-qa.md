@@ -25,16 +25,19 @@ Use synthetic accounts and separate browser profiles. Record browser, viewport w
 
 Use the demo walkthrough and repeat the checklist above at **320 px**, **390 px**, **768 px** and desktop width. Include a long synthetic email, organisation name and shift note. Check text wrapping, day-card readability, date fields, invitation controls, navigation and action visibility. Repeat the narrow layout on a phone if available.
 
+For the visual review, open your browser's developer tools and enable its responsive/device toolbar. Select a responsive viewport, set its width to **390 CSS px** and check the roster and employee views. Record the actual viewport width with each screenshot. Exit responsive mode before capturing desktop views.
+
 With a keyboard, start at **Skip to main content**. Verify focus stays visible through the workspace controls and that employee navigation excludes manager controls. Open the publication and shift-request review panels. Confirm focus lands on the review heading, Tab reaches the available actions and Escape returns focus to the opener. On a published amendment, return from review and verify the entered reason remains. For confirmations handled by the browser, press Escape and check that no write occurs.
 
 Enter a draft shift without saving. Try changing weeks, hiding the roster or refreshing. Cancel the discard prompt and confirm the input is still present. Save and reload to verify persistence. Use two manager profiles to trigger a stale amendment or shift-change review. Confirm the failure gives a recovery action and the current schedule appears after reloading. Try an expired session and distinguish its login message from a network failure.
 
 ### Screenshots for review
 
-Capture synthetic data only. Exclude passwords, session details and invitation codes.
+Capture synthetic data only. Exclude passwords, session details, invitation codes and any personal information. Capture the populated roster and amendment history before approving the seeded cover or changing the roster.
 
-1. Desktop weekly roster with long email text and a publication warning in review.
-2. Narrow mobile workspace navigation and stacked Weekly Roster cards.
-3. Narrow mobile My Availability with two intervals on one day.
-4. Mobile My Shifts with a shift-change review or error.
-5. Desktop manager shift-change approval with availability or conflict feedback.
+1. Desktop dashboard and main navigation.
+2. Desktop Weekly Roster with populated shifts.
+3. Mobile Weekly Roster with stacked day cards at approximately 390 px.
+4. Mobile My Availability with interval fields visible.
+5. Desktop manager approval or amendment review with feedback visible.
+6. Mobile My Shifts and the shift request form or review. Use two screenshots if needed.
