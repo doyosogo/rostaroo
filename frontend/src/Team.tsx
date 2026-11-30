@@ -1,6 +1,8 @@
+import { Icon } from './Icon'
+import type { IconName } from './Icon'
 import { WorkspaceOverview } from './WorkspaceOverview'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { ApiError, teamApi } from './api'
 import { MyAvailability, TeamAvailability } from './Availability'
 import { WeeklyRoster } from './Roster'
@@ -52,13 +54,43 @@ const managementViews = [
   ['shift-changes', 'Shift change requests'],
 ] as const
 
+const viewIcons: Record<WorkspaceView, IconName> = {
+  overview: 'overview',
+  team: 'team',
+  availability: 'availability',
+  'team-availability': 'availability',
+  'time-off': 'leave',
+  'time-off-requests': 'leave',
+  'shift-changes': 'cover',
+  roster: 'shifts',
+  shifts: 'shifts',
+  'personal-shift-changes': 'cover',
+}
+
+const employeeBar = [
+  ['overview', 'Home'],
+  ['shifts', 'Rota'],
+  ['availability', 'Availability'],
+  ['time-off', 'Time Off'],
+  ['personal-shift-changes', 'Cover'],
+] as const
+const managerBar = [
+  ['overview', 'Home'],
+  ['roster', 'Schedule'],
+  ['team', 'Team'],
+  ['time-off-requests', 'Time Off'],
+  ['shift-changes', 'Changes'],
+] as const
+
 export function OrganisationDashboard({
   organisation,
   accountEmail,
+  accountControl,
   onExpired,
 }: {
   organisation: Organisation
   accountEmail?: string
+  accountControl?: ReactNode
   onExpired: () => void
 }) {
   const [view, setView] = useState<WorkspaceView>('overview')
@@ -109,9 +141,10 @@ export function OrganisationDashboard({
         type="button"
         aria-current={current ? 'page' : undefined}
         aria-controls="workspace-view"
-        className={`w-full rounded-lg px-3 py-2.5 text-left font-semibold ${current ? 'bg-[#244c3e] text-white' : 'text-[#244c3e] hover:bg-[#dce8dc]'}`}
+        className="workspace-nav-item"
         onClick={() => select(key)}
       >
+        <Icon name={viewIcons[key]} />
         {current && key === 'roster'
           ? 'Hide weekly roster'
           : current && key === 'team'
@@ -124,9 +157,9 @@ export function OrganisationDashboard({
   }
 
   return (
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
+    <div className="workspace-shell">
       <aside
-        className="rounded-2xl border border-[#d7e1d6] bg-[#eef3e9] p-3"
+        className="workspace-rail"
         onKeyDown={(event) => {
           if (event.key === 'Escape' && menuOpen) {
             setMenuOpen(false)
@@ -134,12 +167,21 @@ export function OrganisationDashboard({
           }
         }}
       >
+        <div className="workspace-brand">
+          <span className="workspace-mark" aria-hidden="true">
+            R
+          </span>
+          <div>
+            <strong>Rostaroo</strong>
+            <span className="workspace-location">{organisation.name}</span>
+          </div>
+        </div>
         <button
           ref={menu}
           type="button"
           aria-expanded={menuOpen}
           aria-controls="workspace-navigation"
-          className="w-full rounded-lg px-3 py-2.5 text-left font-semibold lg:hidden"
+          className={canManage ? 'workspace-menu' : 'hidden'}
           onClick={() => setMenuOpen(!menuOpen)}
         >
           Menu · {label}
@@ -147,7 +189,7 @@ export function OrganisationDashboard({
         <nav
           id="workspace-navigation"
           aria-label="Organisation workspace"
-          className={`${menuOpen ? 'block' : 'hidden'} space-y-3 lg:block`}
+          className={`workspace-desktop-nav ${menuOpen ? 'is-open' : ''}`}
         >
           {navigationItem('overview', 'Overview')}
           <div>
@@ -165,13 +207,36 @@ export function OrganisationDashboard({
             </div>
           )}
         </nav>
+        <div className="workspace-account">
+          {accountEmail && <span title={accountEmail}>{accountEmail}</span>}
+          {accountControl}
+        </div>
       </aside>
+      <nav
+        className="workspace-bottom-nav"
+        aria-label="Mobile workplace navigation"
+      >
+        {(canManage ? managerBar : employeeBar).map(([target, text]) => (
+          <button
+            key={target}
+            type="button"
+            aria-controls="workspace-view"
+            aria-current={target === view ? 'page' : undefined}
+            onClick={() => {
+              if (target !== view) select(target)
+            }}
+          >
+            <Icon name={viewIcons[target]} />
+            <span>{text}</span>
+          </button>
+        ))}
+      </nav>
       <section
         ref={content}
         tabIndex={-1}
         id="workspace-view"
         aria-label={`${label} workspace`}
-        className="min-w-0"
+        className="workspace-content"
       >
         {view === 'overview' && (
           <div className="workspace-card">
@@ -228,6 +293,8 @@ export function OrganisationDashboard({
           <MyShifts
             key={view}
             {...props}
+            workplace={organisation.name}
+            onAvailability={() => select('availability')}
             showRequestsInitially={view === 'personal-shift-changes'}
           />
         )}

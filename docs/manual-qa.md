@@ -62,3 +62,13 @@ Capture synthetic data only. Exclude passwords, session details, invitation code
 - [ ] **Owner/manager home and focus** — Check the team count and current roster status against their source views. Try the five quick actions. Tab through the dashboard and menu, and check focus return after cancelling a grid editor or publication review.
 
 Suggested synthetic screenshots are the wide manager grid, a scrolled 1024 px grid showing the identity column, the 390 px selected-day roster and the 390 px employee dashboard with a next shift.
+
+## Milestone 15 — reference-led workspace and rota
+
+**Manual browser verification pending.** Use the synthetic Banksia accounts and existing demo walkthrough.
+
+- [ ] **Desktop** — Check the white sidebar, active navigation pill, account actions and neutral workspace. In Weekly Roster, verify searching and filtering change real member rows, and the pinned member column stays readable while scrolling. Compare row density, shift pills and Plus targets with the desktop JPG.
+- [ ] **Draft and published roster** — Open a draft Plus button with the keyboard and verify the selected employee and date. Check published amendment and history controls, multiple shifts per day, advisory warnings and confirmed leave.
+- [ ] **Employee mobile** — At 320 px and 390 px, check the workspace header, five fixed bottom actions and safe-area spacing. In Rota, compare the featured card, weekday rows, real hour totals, calendar/list switching and availability shortcut. Navigate weeks and verify the upcoming card omits past shifts and no-shift days are labelled. The rota feature card is scoped to the selected week, while Home looks ahead up to three weeks.
+- [ ] **Manager mobile** — Use Schedule, Team, Time Off and Changes from the bottom bar. Open the manager menu for Team Availability and personal tools. Check selected-day editing, focus return and lack of page-wide horizontal overflow.
+- [ ] **Accessibility** — Check visible focus, screen-reader labels on icon buttons, announced alerts, browser zoom, keyboard scrolling and that fixed navigation leaves the final controls reachable.

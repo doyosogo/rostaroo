@@ -98,36 +98,48 @@ export default function App() {
     }
   }
 
+  const workspace =
+    session.status === 'authenticated' && session.organisation !== null
+  const logoutControl = (
+    <button
+      className={linkClass}
+      disabled={signingOut}
+      onClick={() => void logout()}
+    >
+      {signingOut ? 'Logging out…' : 'Log out'}
+    </button>
+  )
+
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[100rem] flex-col px-4 sm:px-12">
+    <div
+      className={
+        workspace
+          ? 'app-workspace'
+          : 'mx-auto flex min-h-dvh max-w-[100rem] flex-col px-4 sm:px-12'
+      }
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:self-start focus:p-2"
       >
         Skip to main content
       </a>
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#cbd8cc] py-7">
-        <p className="text-2xl font-bold tracking-tight text-[#244c3e]">
-          Rostaroo
-          <span aria-hidden="true" className="text-[#537d64]">
-            .
-          </span>
-        </p>
-        {session.status === 'authenticated' && (
-          <button
-            className={linkClass}
-            disabled={signingOut}
-            onClick={() => void logout()}
-          >
-            {signingOut ? 'Logging out…' : 'Log out'}
-          </button>
-        )}
-      </header>
+      {!workspace && (
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#cbd8cc] py-7">
+          <p className="text-2xl font-bold tracking-tight text-[#244c3e]">
+            Rostaroo
+            <span aria-hidden="true" className="text-[#537d64]">
+              .
+            </span>
+          </p>
+          {session.status === 'authenticated' && logoutControl}
+        </header>
+      )}
 
       <main
         id="main-content"
         tabIndex={-1}
-        className={`flex flex-1 flex-col ${session.status === 'authenticated' && session.organisation ? 'py-5 sm:py-8' : 'justify-center py-12 sm:py-20'}`}
+        className={`flex flex-1 flex-col ${session.status === 'authenticated' && session.organisation ? 'workspace-main' : 'justify-center py-12 sm:py-20'}`}
       >
         {logoutError && session.status === 'authenticated' && (
           <p role="alert" className="mb-4 text-[#852a24]">
@@ -195,6 +207,7 @@ export default function App() {
               key={session.organisation.id}
               organisation={session.organisation}
               accountEmail={session.email}
+              accountControl={logoutControl}
               onExpired={expireSession}
             />
           ) : (
@@ -211,9 +224,11 @@ export default function App() {
           ))}
       </main>
 
-      <footer className="border-t border-[#cbd8cc] py-6 text-sm text-[#40564c]">
-        Adelaide, South Australia
-      </footer>
+      {!workspace && (
+        <footer className="border-t border-[#cbd8cc] py-6 text-sm text-[#40564c]">
+          Adelaide, South Australia
+        </footer>
+      )}
     </div>
   )
 }

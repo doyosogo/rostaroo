@@ -157,3 +157,24 @@ it('keeps published grid cells read-only and exposes the amendment and history c
   expect(screen.getByRole('button', { name: 'Amend roster' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Change history' })).toBeTruthy()
 })
+
+it('filters real roster rows by employee search and role while preserving the selected week', async () => {
+  show('draft')
+  const table = await screen.findByRole('table')
+  const search = screen.getByRole('searchbox', { name: 'Search employees' })
+  fireEvent.change(search, { target: { value: 'banksia worker' } })
+  expect(
+    within(table).getByRole('rowheader', { name: /banksia worker/ }),
+  ).toBeTruthy()
+  expect(within(table).queryByRole('rowheader', { name: /other/ })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Filter by role'), {
+    target: { value: 'manager' },
+  })
+  expect(screen.getByText('No team members match these filters.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Filter by role'), {
+    target: { value: 'employee' },
+  })
+  expect(
+    screen.getByRole('columnheader', { name: /Monday.*7 Jan/ }),
+  ).toBeTruthy()
+})

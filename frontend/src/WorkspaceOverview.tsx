@@ -1,3 +1,11 @@
+import { Icon } from './Icon'
+import type { IconName } from './Icon'
+import {
+  upcomingShift,
+  durationLabel,
+  shiftMinutes,
+  relativeDay,
+} from './shiftPresentation'
 import { useEffect, useState } from 'react'
 import {
   ApiError,
@@ -15,31 +23,16 @@ import {
   currentMonday,
 } from './rosterDates'
 
-const clock = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Australia/Adelaide',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hourCycle: 'h23',
-})
 const fullDate = new Intl.DateTimeFormat('en-AU', {
   dateStyle: 'full',
   timeZone: 'UTC',
 })
 const personalActions = [
-  ['shifts', 'My Shifts', 'M4 6h16v14H4z M8 3v6 M16 3v6 M4 11h16'],
-  [
-    'availability',
-    'My Availability',
-    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2',
-  ],
-  ['time-off', 'My Time Off', 'M4 6h16v14H4z M8 3v6 M16 3v6 M8 15h8'],
-  [
-    'personal-shift-changes',
-    'Shift Cover & Swaps',
-    'M3 7h17l-4-4 M21 17H4l4 4',
-  ],
-] as const
+  ['shifts', 'My Shifts', 'shifts'],
+  ['availability', 'My Availability', 'availability'],
+  ['time-off', 'My Time Off', 'leave'],
+  ['personal-shift-changes', 'Shift Cover & Swaps', 'cover'],
+] as const satisfies readonly (readonly [string, string, IconName])[]
 const managerActions = [
   ['roster', 'Weekly Roster'],
   ['team', 'Team'],
@@ -55,8 +48,6 @@ type Summary = { heading: string; value: string }
 type Details = { cards: Summary[]; next: PersonalShift | null }
 
 async function nextShift(id: string, now: Date, signal: AbortSignal) {
-  const today = adelaideDay(now)
-  const time = clock.format(now)
   const monday = currentMonday(now)
   for (let week = 0; week < 3; week++) {
     if (signal.aborted) return null
@@ -66,33 +57,10 @@ async function nextShift(id: string, now: Date, signal: AbortSignal) {
       signal,
       false,
     )
-    const next = shifts
-      .filter(
-        (shift) =>
-          shift.shift_date > today ||
-          (shift.shift_date === today && `${shift.start}:00` >= time),
-      )
-      .sort(
-        (a, b) =>
-          a.shift_date.localeCompare(b.shift_date) ||
-          a.start.localeCompare(b.start),
-      )[0]
+    const next = upcomingShift(shifts, now)
     if (next) return next
   }
   return null
-}
-
-function duration(start: string, end: string) {
-  function minutes(value: string) {
-    const [hour, minute] = value.split(':').map(Number)
-    return hour * 60 + minute
-  }
-  const total = minutes(end) - minutes(start)
-  const hours = Math.floor(total / 60)
-  const remainder = total % 60
-  return [hours ? `${hours} h` : '', remainder ? `${remainder} min` : '']
-    .filter(Boolean)
-    .join(' ')
 }
 
 export function WorkspaceOverview({
@@ -201,21 +169,22 @@ export function WorkspaceOverview({
       )}
       {!details && !error && <p role="status">Loading overview…</p>}
       {employee && details && (
-        <section
-          className="rounded-2xl bg-[#244c3e] p-4 text-white sm:p-5"
-          aria-labelledby="next-shift-title"
-        >
-          <h2 id="next-shift-title" className="font-semibold">
-            Next published shift
+        <section className="featured-shift" aria-labelledby="next-shift-title">
+          <h2 id="next-shift-title" className="featured-label">
+            <Icon name="shifts" /> Next published shift
           </h2>
           {next ? (
             <>
               <p className="mt-2 font-serif text-xl">
                 {fullDate.format(calendarDate(next.shift_date))}
               </p>
-              <p className="mt-1 font-semibold tabular-nums">
-                {next.start}–{next.end} · {duration(next.start, next.end)}
+              <p className="featured-hours">
+                {next.start}–{next.end} ·{' '}
+                {durationLabel(shiftMinutes(next.start, next.end))}
               </p>
+              {relativeDay(next.shift_date, new Date()) && (
+                <p>{relativeDay(next.shift_date, new Date())}</p>
+              )}
               {next.note && <p className="mt-2 text-sm">{next.note}</p>}
               <p className="mt-2 text-xs">Adelaide local time</p>
             </>
@@ -232,26 +201,14 @@ export function WorkspaceOverview({
         role="group"
       >
         {employee
-          ? personalActions.map(([action, label, path]) => (
+          ? personalActions.map(([action, label, icon]) => (
               <button
                 type="button"
                 key={action}
                 className="workspace-card flex min-h-20 flex-col items-start gap-2 text-left font-semibold text-[#244c3e] hover:bg-[#eef3e9]"
                 onClick={() => onOpen(action)}
               >
-                <svg
-                  aria-hidden="true"
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d={path} />
-                </svg>
+                <Icon name={icon} />
                 {label}
               </button>
             ))

@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useState } from 'react'
 import type { RosterShift, TeamMember } from './api'
 import type { RosterContext } from './RosterContext'
@@ -211,7 +212,7 @@ export function RosterGrid({
                         {cellShifts.map((shift) => (
                           <div
                             key={shift.id}
-                            className="schedule-assignment"
+                            className={`schedule-assignment ${shift.availability === 'outside_hours' || shift.availability === 'unavailable' ? 'assignment-warning' : shift.availability === 'within_hours' ? 'assignment-available' : ''}`}
                             role="group"
                             aria-label={`Shift for ${target}, ${shift.start} to ${shift.end}`}
                           >
@@ -269,7 +270,7 @@ export function RosterGrid({
                         {draft && (
                           <button
                             type="button"
-                            className="schedule-action"
+                            className="schedule-add"
                             disabled={disabled || approved}
                             aria-label={`Add shift for ${target}`}
                             onClick={(event) =>
@@ -279,7 +280,7 @@ export function RosterGrid({
                               )
                             }
                           >
-                            Add shift
+                            <Icon name="plus" />
                           </button>
                         )}
                       </td>

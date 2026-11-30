@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { RosterGrid } from './RosterGrid'
 import type { RosterEditor as Editor } from './RosterGrid'
 import { useRosterContext } from './RosterContext'
@@ -62,6 +63,8 @@ export function WeeklyRoster({
   onExpired: () => void
   onDirtyChange?: (dirty: boolean) => void
 }) {
+  const [query, setQuery] = useState('')
+  const [roleFilter, setRoleFilter] = useState('all')
   const [monday, setMonday] = useState(currentMonday)
   const [week, setWeek] = useState<LoadedWeek | null>(null)
   const [loadError, setLoadError] = useState('')
@@ -77,6 +80,18 @@ export function WeeklyRoster({
   const [reviewing, setReviewing] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
   const context = useRosterContext(organisationId, monday, onExpired)
+  const visibleMembers = week?.members.filter((member) => {
+    const email = member.email.toLowerCase()
+    const term = query.trim().toLowerCase()
+    return (
+      (roleFilter === 'all' || member.role === roleFilter) &&
+      (email.includes(term) ||
+        email
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .includes(term))
+    )
+  })
   const roster = week?.roster
   const draft = roster?.status === 'draft'
   const warnings =
@@ -310,7 +325,7 @@ export function WeeklyRoster({
   return (
     <section
       aria-labelledby="roster-title"
-      className="space-y-5 rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-4 sm:p-7"
+      className="schedule-workspace space-y-4"
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -327,30 +342,70 @@ export function WeeklyRoster({
             {draft ? 'Draft · Not published' : 'Published'}
           </p>
         )}
+        {draft && !reviewing && (
+          <button
+            className={buttonClass}
+            ref={publishTrigger}
+            disabled={busy || editor !== null}
+            onClick={() => void reviewPublication()}
+          >
+            Publish roster
+          </button>
+        )}
       </header>
-      <nav aria-label="Roster week" className="flex flex-wrap gap-x-5 gap-y-2">
-        <button
-          disabled={busy}
-          className={linkClass}
-          onClick={() => navigate(addDays(monday, -7))}
-        >
-          Previous week
-        </button>
-        <button
-          disabled={busy}
-          className={linkClass}
-          onClick={() => navigate(currentMonday())}
-        >
-          This week
-        </button>
-        <button
-          disabled={busy}
-          className={linkClass}
-          onClick={() => navigate(addDays(monday, 7))}
-        >
-          Next week
-        </button>
-      </nav>
+      <div className="schedule-toolbar">
+        {week && (
+          <>
+            <label className="schedule-search">
+              <Icon name="search" />
+              <span className="sr-only">Search employees</span>
+              <input
+                type="search"
+                value={query}
+                placeholder="Search employees"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            <label className="schedule-filter">
+              <span className="sr-only">Filter by role</span>
+              <select
+                value={roleFilter}
+                onChange={(event) => setRoleFilter(event.target.value)}
+              >
+                <option value="all">All roles</option>
+                <option value="owner">Owners</option>
+                <option value="manager">Managers</option>
+                <option value="employee">Employees</option>
+              </select>
+            </label>
+          </>
+        )}
+        <nav aria-label="Roster week" className="week-controls">
+          <button
+            disabled={busy}
+            className={linkClass}
+            onClick={() => navigate(addDays(monday, -7))}
+          >
+            <Icon name="previous" />
+            <span className="sr-only">Previous week</span>
+          </button>
+          <button
+            disabled={busy}
+            className={linkClass}
+            onClick={() => navigate(currentMonday())}
+          >
+            This week
+          </button>
+          <button
+            disabled={busy}
+            className={linkClass}
+            onClick={() => navigate(addDays(monday, 7))}
+          >
+            <Icon name="next" />
+            <span className="sr-only">Next week</span>
+          </button>
+        </nav>
+      </div>
       {!week && !loadError && <p role="status">Loading roster…</p>}
       {loadError && (
         <div className="space-y-2">
@@ -422,16 +477,6 @@ export function WeeklyRoster({
             setFeedback(message)
           }}
         />
-      )}
-      {draft && !reviewing && (
-        <button
-          className={buttonClass}
-          ref={publishTrigger}
-          disabled={busy || editor !== null}
-          onClick={() => void reviewPublication()}
-        >
-          Publish roster
-        </button>
       )}
       {draft && reviewing && (
         <section
@@ -541,10 +586,13 @@ export function WeeklyRoster({
         />
       )}
       {week?.roster?.shifts.length === 0 && <p>No shifts assigned yet.</p>}
-      {week && (
+      {week && visibleMembers?.length === 0 && week.members.length > 0 && (
+        <p role="status">No team members match these filters.</p>
+      )}
+      {week && (visibleMembers?.length || !week.members.length) ? (
         <RosterGrid
           days={days}
-          members={week.members}
+          members={visibleMembers ?? []}
           shifts={roster?.shifts ?? []}
           context={context}
           draft={draft}
@@ -552,7 +600,7 @@ export function WeeklyRoster({
           onEdit={openEditor}
           onDelete={(shift) => void removeShift(shift)}
         />
-      )}
+      ) : null}
     </section>
   )
 }

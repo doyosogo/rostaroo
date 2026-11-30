@@ -1,3 +1,10 @@
+import { Icon } from './Icon'
+import {
+  durationLabel,
+  relativeDay,
+  shiftMinutes,
+  upcomingShift,
+} from './shiftPresentation'
 import { useEffect, useState } from 'react'
 import { ApiError, fetchMyShifts } from './api'
 import { PersonalShiftChanges } from './ShiftChanges'
@@ -16,16 +23,28 @@ export function MyShifts({
   organisationId,
   onExpired,
   showRequestsInitially = false,
+  workplace,
+  onAvailability,
 }: {
   organisationId: string
   onExpired: () => void
   showRequestsInitially?: boolean
+  workplace?: string
+  onAvailability?: () => void
 }) {
   const [showRequests, setShowRequests] = useState(showRequestsInitially)
   const [monday, setMonday] = useState(currentMonday)
   const [schedule, setSchedule] = useState<PersonalSchedule | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const [layout, setLayout] = useState<'list' | 'calendar'>('list')
+  const now = new Date()
+  const featured = schedule ? upcomingShift(schedule.shifts, now) : undefined
+  const totalMinutes =
+    schedule?.shifts.reduce(
+      (total, shift) => total + shiftMinutes(shift.start, shift.end),
+      0,
+    ) ?? 0
 
   useEffect(() => {
     const controller = new AbortController()
@@ -55,27 +74,44 @@ export function MyShifts({
   }
 
   return (
-    <section
-      aria-labelledby="my-shifts-title"
-      className="space-y-4 rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-4 sm:p-7"
-    >
+    <section aria-labelledby="my-shifts-title" className="rota-view space-y-4">
       <h2 id="my-shifts-title" className="font-serif text-3xl">
         My shifts
       </h2>
+      {workplace && <p className="workspace-location">{workplace}</p>}
+      <div className="rota-segments" role="group" aria-label="Rota layout">
+        <button
+          type="button"
+          aria-pressed={layout === 'list'}
+          onClick={() => setLayout('list')}
+        >
+          My shifts list
+        </button>
+        <button
+          type="button"
+          aria-pressed={layout === 'calendar'}
+          onClick={() => setLayout('calendar')}
+        >
+          Calendar
+        </button>
+        {onAvailability && (
+          <button type="button" onClick={onAvailability}>
+            Availability editor
+          </button>
+        )}
+      </div>
       <p className="text-[#40564c]">
         {yearDateFormat.format(calendarDate(monday))} –{' '}
         {yearDateFormat.format(calendarDate(addDays(monday, 6)))} · Adelaide
         time
       </p>
-      <nav
-        aria-label="My shifts week"
-        className="flex flex-wrap gap-x-5 gap-y-2"
-      >
+      <nav aria-label="My shifts week" className="week-controls">
         <button
           className={linkClass}
           onClick={() => navigate(addDays(monday, -7))}
         >
-          Previous week
+          <Icon name="previous" />
+          <span className="sr-only">Previous week</span>
         </button>
         <button className={linkClass} onClick={() => navigate(currentMonday())}>
           This week
@@ -84,7 +120,8 @@ export function MyShifts({
           className={linkClass}
           onClick={() => navigate(addDays(monday, 7))}
         >
-          Next week
+          <Icon name="next" />
+          <span className="sr-only">Next week</span>
         </button>
         {schedule && (
           <button className={linkClass} onClick={reload}>
@@ -122,37 +159,80 @@ export function MyShifts({
       {schedule?.shifts.length === 0 && (
         <p>No published shifts assigned to you this week.</p>
       )}
-      {!!schedule?.shifts.length && (
-        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {featured && (
+        <section
+          className="featured-shift"
+          aria-label="Next published shift in selected week"
+        >
+          <p className="featured-label">
+            <Icon name="shifts" /> Next shift in this week
+          </p>
+          <p>
+            {relativeDay(featured.shift_date, now) ??
+              weekdays[
+                (calendarDate(featured.shift_date).getUTCDay() + 6) % 7
+              ]}{' '}
+            · {yearDateFormat.format(calendarDate(featured.shift_date))}
+          </p>
+          <p className="featured-hours">
+            {featured.start}–{featured.end}
+          </p>
+          <p>
+            {durationLabel(shiftMinutes(featured.start, featured.end))} ·
+            Adelaide local time
+          </p>
+          {featured.note && <p>{featured.note}</p>}
+        </section>
+      )}
+      {schedule && (
+        <div className="rota-week-summary">
+          <span>
+            <strong>{durationLabel(totalMinutes)}</strong> scheduled
+          </span>
+          <span>
+            <strong>{schedule.shifts.length}</strong> published{' '}
+            {schedule.shifts.length === 1 ? 'shift' : 'shifts'}
+          </span>
+        </div>
+      )}
+      {schedule && (
+        <ol
+          className={
+            layout === 'calendar' ? 'rota-days rota-calendar' : 'rota-days'
+          }
+          aria-label="Published assignments by day"
+        >
           {weekdays.map((weekday, index) => {
             const day = addDays(monday, index)
             const shifts = schedule.shifts.filter(
               (shift) => shift.shift_date === day,
             )
-            if (!shifts.length) return null
             return (
-              <li
-                key={day}
-                className="min-w-0 rounded-xl border border-[#cbd8cc] bg-white p-4"
-              >
+              <li key={day} className="rota-day">
                 <h3 className="font-semibold">
                   {weekday}{' '}
                   <time dateTime={day}>
                     {yearDateFormat.format(calendarDate(day))}
                   </time>
                 </h3>
-                <ul className="mt-2 divide-y divide-[#cbd8cc]">
-                  {shifts.map((shift) => (
-                    <li key={shift.id} className="py-2">
-                      <p className="font-semibold">
-                        {shift.start}–{shift.end}
-                      </p>
-                      {shift.note && (
-                        <p className="break-words">{shift.note}</p>
-                      )}
-                    </li>
-                  ))}
+                {!shifts.length && <p className="rota-no-shift">No shift</p>}
+                <ul className="divide-y divide-[#cbd8cc]">
+                  {shifts
+                    .filter((shift) => shift.id !== featured?.id)
+                    .map((shift) => (
+                      <li key={shift.id} className="py-2">
+                        <p className="font-semibold">
+                          {shift.start}–{shift.end}
+                        </p>
+                        {shift.note && (
+                          <p className="break-words">{shift.note}</p>
+                        )}
+                      </li>
+                    ))}
                 </ul>
+                {shifts.some((shift) => shift.id === featured?.id) && (
+                  <p className="rota-no-shift">Next shift shown above</p>
+                )}
               </li>
             )
           })}
