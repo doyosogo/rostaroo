@@ -36,11 +36,13 @@ type WorkspaceView =
   | 'shift-changes'
   | 'roster'
   | 'shifts'
+  | 'personal-shift-changes'
 
 const personalViews = [
   ['shifts', 'My shifts'],
   ['availability', 'My availability'],
   ['time-off', 'My time off'],
+  ['personal-shift-changes', 'Shift cover & swaps'],
 ] as const
 const managementViews = [
   ['team', 'Manage team'],
@@ -52,9 +54,11 @@ const managementViews = [
 
 export function OrganisationDashboard({
   organisation,
+  accountEmail,
   onExpired,
 }: {
   organisation: Organisation
+  accountEmail?: string
   onExpired: () => void
 }) {
   const [view, setView] = useState<WorkspaceView>('overview')
@@ -170,7 +174,7 @@ export function OrganisationDashboard({
         className="min-w-0"
       >
         {view === 'overview' && (
-          <div className={panelClass}>
+          <div className="workspace-card">
             <p className="mb-1 font-semibold capitalize text-[#40564c]">
               {organisation.role} dashboard
             </p>
@@ -187,6 +191,8 @@ export function OrganisationDashboard({
             )}
             <WorkspaceOverview
               organisation={organisation}
+              accountEmail={accountEmail}
+              onOpen={select}
               onExpired={onExpired}
             />
           </div>
@@ -218,7 +224,13 @@ export function OrganisationDashboard({
         {view === 'shift-changes' && canManage && (
           <ManageShiftChanges {...props} />
         )}
-        {view === 'shifts' && <MyShifts {...props} />}
+        {(view === 'shifts' || view === 'personal-shift-changes') && (
+          <MyShifts
+            key={view}
+            {...props}
+            showRequestsInitially={view === 'personal-shift-changes'}
+          />
+        )}
       </section>
     </div>
   )

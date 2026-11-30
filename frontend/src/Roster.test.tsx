@@ -12,6 +12,16 @@ import { OrganisationDashboard } from './Team'
 // Workflow tests isolate the landing-page requests from the workflow under test.
 vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
 
+// Keep core roster API assertions independent of auxiliary scheduling context.
+vi.mock('./RosterContext', () => ({
+  useRosterContext: () => ({
+    availability: null,
+    leave: null,
+    loading: false,
+    failed: false,
+  }),
+}))
+
 const organisation: Organisation = {
   id: 'synthetic-organisation',
   name: 'Example Cafe',
@@ -43,11 +53,11 @@ function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status })
 }
 
-function mockWeek(roster?: RosterDetail) {
+function mockWeek(roster?: RosterDetail, members = [member]) {
   const fetchMock = vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(json(200, roster ? [roster] : []))
-    .mockResolvedValueOnce(json(200, [member]))
+    .mockResolvedValueOnce(json(200, members))
   if (roster) fetchMock.mockResolvedValueOnce(json(200, roster))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -65,7 +75,11 @@ function openRoster(role: Organisation['role'] = 'owner') {
 }
 
 function openMondayEditor() {
-  fireEvent.click(screen.getByRole('button', { name: 'Add shift for Monday' }))
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: /Add shift for staff@example.com on Monday/,
+    }),
+  )
 }
 
 function enter(label: string, value: string) {
@@ -92,19 +106,19 @@ it('shows the selected Adelaide week with seven days and navigates to the next w
   expect(screen.getByRole('status').textContent).toBe('Loading roster…')
   expect(await screen.findByText('No draft for this week.')).toBeTruthy()
   const region = screen.getByRole('region', { name: 'Weekly roster' })
-  expect(within(region).getAllByRole('heading', { level: 3 })).toHaveLength(7)
+  expect(within(region).getAllByRole('columnheader')).toHaveLength(8)
   expect(
-    within(region).getByRole('heading', { name: /Monday.*7 Jan/ }),
+    within(region).getByRole('columnheader', { name: /Monday.*7 Jan/ }),
   ).toBeTruthy()
   expect(
-    within(region).getByRole('heading', { name: /Sunday.*13 Jan/ }),
+    within(region).getByRole('columnheader', { name: /Sunday.*13 Jan/ }),
   ).toBeTruthy()
   fireEvent.click(within(region).getByRole('button', { name: 'Next week' }))
   expect(
     await within(region).findByText('No draft for this week.'),
   ).toBeTruthy()
   expect(
-    within(region).getByRole('heading', { name: /Monday.*14 Jan/ }),
+    within(region).getByRole('columnheader', { name: /Monday.*14 Jan/ }),
   ).toBeTruthy()
   expect(fetchMock.mock.calls[2][0]).toMatch(/week_start_date=2030-01-14$/)
 })
@@ -125,6 +139,9 @@ it('creates an empty draft and opens its shift editor', async () => {
   )
   openMondayEditor()
   expect(screen.getByRole('option', { name: member.email })).toBeTruthy()
+  expect(screen.getByLabelText<HTMLSelectElement>('Team member').value).toBe(
+    member.id,
+  )
   expect(screen.getByLabelText<HTMLInputElement>('Shift date').value).toBe(
     monday,
   )
@@ -138,6 +155,7 @@ it('validates inputs, previews availability and saves despite an advisory warnin
   openRoster('manager')
   await screen.findByText('No shifts assigned yet.')
   openMondayEditor()
+  enter('Team member', '')
   fireEvent.click(screen.getByRole('button', { name: 'Save shift' }))
   expect(screen.getByRole('alert').textContent).toMatch(/Select a team member/)
   enter('Team member', member.id)
@@ -607,7 +625,7 @@ it('preserves draft shift input when cancelling navigation and restores focus on
     .mockReturnValueOnce(true)
   openRoster()
   const opener = await screen.findByRole('button', {
-    name: 'Add shift for Monday',
+    name: /Add shift for staff@example.com on Monday/,
   })
   fireEvent.click(opener)
   const input = screen.getByLabelText<HTMLInputElement>('Start time')
@@ -629,19 +647,22 @@ it('preserves draft shift input when cancelling navigation and restores focus on
 })
 
 it('shows shift hours and lets the reviewer reveal the full email behind the short identity', async () => {
-  mockWeek({
-    ...draft,
-    shifts: [
-      {
-        ...shift,
-        assigned_email: 'banksia.employee-a@example.com',
-        note: 'Coffee counter',
-      },
-    ],
-  })
+  mockWeek(
+    {
+      ...draft,
+      shifts: [
+        {
+          ...shift,
+          assigned_email: 'banksia.employee-a@example.com',
+          note: 'Coffee counter',
+        },
+      ],
+    },
+    [{ ...member, email: 'banksia.employee-a@example.com' }],
+  )
   openRoster()
   const hours = await screen.findByText('09:00–12:00')
-  const card = hours.closest('li')!
+  const card = hours.closest('tr')!
   const display = within(card).getByText('banksia employee a')
   const identity = display.closest('details')!
   expect(identity.open).toBe(false)

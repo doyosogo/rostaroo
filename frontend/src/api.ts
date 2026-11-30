@@ -74,7 +74,8 @@ export const api = {
   login: (body: Credentials) =>
     request('/auth/login', { method: 'POST', body }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
-  me: (signal?: AbortSignal) => request('/auth/me', { signal }),
+  me: (signal?: AbortSignal) =>
+    request<{ email: string }>('/auth/me', { signal }),
   organisations: (signal?: AbortSignal) =>
     request<Organisation[]>('/organisations', { signal }),
   createOrganisation: (body: OrganisationInput) =>
@@ -252,9 +253,10 @@ export function fetchMyShifts(
   orgId: string,
   monday: string,
   signal: AbortSignal,
+  includeHistory = true,
 ) {
   return request<PersonalSchedule>(
-    `/organisations/${orgId}/my-shifts?include_history=true&week_start_date=${monday}`,
+    `/organisations/${orgId}/my-shifts?include_history=${includeHistory}&week_start_date=${monday}`,
     { signal },
   )
 }

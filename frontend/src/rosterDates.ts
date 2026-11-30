@@ -35,9 +35,13 @@ export function addDays(day: string, count: number) {
   return date.toISOString().slice(0, 10)
 }
 
-export function currentMonday() {
-  const parts = adelaideCalendar.formatToParts(new Date())
+export function adelaideDay(now = new Date()) {
+  const parts = adelaideCalendar.formatToParts(now)
   const part = (type: string) => parts.find((item) => item.type === type)?.value
-  const today = `${part('year')}-${part('month')}-${part('day')}`
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+export function currentMonday(now = new Date()) {
+  const today = adelaideDay(now)
   return addDays(today, -((calendarDate(today).getUTCDay() + 6) % 7))
 }

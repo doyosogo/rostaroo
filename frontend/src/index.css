@@ -32,3 +32,135 @@ textarea {
   max-inline-size: 100%;
   min-inline-size: 0;
 }
+
+:root {
+  --surface: #fffdf8;
+  --line: #cbd8cc;
+  --forest: #244c3e;
+}
+
+.schedule-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+
+.schedule-table {
+  width: 100%;
+  min-width: 68rem;
+  table-layout: fixed;
+  text-align: left;
+  font-size: 0.8125rem;
+}
+
+.schedule-table :is(th, td) {
+  padding: 0.55rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+.schedule-table thead th {
+  background: #e4ede2;
+}
+
+.schedule-table .schedule-person {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 10rem;
+  background: #f2f5ee;
+}
+
+.schedule-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: #dce8dc;
+  color: var(--forest);
+  font-size: 0.68rem;
+}
+
+.schedule-status {
+  display: inline-block;
+  margin-bottom: 0.25rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.schedule-shift,
+.schedule-assignment {
+  background: #e0edf7;
+  color: #173a53;
+}
+.schedule-available {
+  background: #e4f1e2;
+  color: #244c3e;
+}
+.schedule-unavailable {
+  background: #f8e5e5;
+  color: #752c35;
+}
+.schedule-leave {
+  background: #eee6fa;
+  color: #4c3269;
+}
+.schedule-unknown {
+  background: #efeeea;
+  color: #4b4c47;
+}
+
+.schedule-assignment {
+  margin-block: 0.3rem;
+  border-left: 2px solid #557d9b;
+  border-radius: 0.25rem;
+  padding: 0.35rem 0.45rem;
+}
+
+.schedule-action {
+  min-height: 2rem;
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.roster-day-picker {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .roster-day-picker {
+    display: grid;
+    gap: 0.25rem;
+  }
+  .roster-day-picker select {
+    padding: 0.55rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--surface);
+  }
+  .schedule-table {
+    min-width: 0;
+  }
+  .schedule-table .schedule-person {
+    width: 40%;
+    position: static;
+  }
+  .schedule-table [data-roster-day='other'] {
+    display: none;
+  }
+  .schedule-action {
+    min-height: 2.75rem;
+  }
+}
+
+.workspace-card {
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 1rem;
+}

@@ -24,6 +24,7 @@ function reply(body: unknown, status = 200) {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 it('opens and closes mobile navigation and selects a labelled workspace view', async () => {
@@ -72,6 +73,8 @@ it('loads an employee overview using personal endpoints and shows empty states',
     .fn<typeof fetch>()
     .mockResolvedValueOnce(reply({ shifts: [] }))
     .mockResolvedValueOnce(reply({ days: null }))
+    .mockResolvedValueOnce(reply({ shifts: [] }))
+    .mockResolvedValueOnce(reply({ shifts: [] }))
   vi.stubGlobal('fetch', fetchMock)
   render(
     <OrganisationDashboard
@@ -80,12 +83,18 @@ it('loads an employee overview using personal endpoints and shows empty states',
     />,
   )
   expect(screen.getByRole('status').textContent).toBe('Loading overview…')
-  expect(await screen.findByText('No published shifts assigned')).toBeTruthy()
+  expect(
+    await screen.findByText(
+      'No upcoming published shifts in the three-week view.',
+    ),
+  ).toBeTruthy()
   expect(screen.getByText('Not submitted yet')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Weekly roster' })).toBeNull()
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     expect.stringContaining('/my-shifts?'),
     expect.stringContaining('/availability/me'),
+    expect.stringContaining('/my-shifts?'),
+    expect.stringContaining('/my-shifts?'),
   ])
 })
 
@@ -108,4 +117,77 @@ it('reports overview errors and reloads real management data on retry', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Retry overview' }))
   expect(await screen.findByText('Published')).toBeTruthy()
   expect(screen.getByText('1')).toBeTruthy()
+})
+
+it('skips past Adelaide shifts, stops on the next populated week and opens the existing employee action', async () => {
+  // UTC is still Sunday when Adelaide reaches Monday morning.
+  vi.setSystemTime(new Date('2030-01-06T22:00:00Z'))
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      reply({
+        shifts: [
+          {
+            id: 'past',
+            shift_date: '2030-01-07',
+            start: '07:00',
+            end: '08:00',
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(reply({ days: null }))
+    .mockResolvedValueOnce(
+      reply({
+        shifts: [
+          {
+            id: 'later',
+            shift_date: '2030-01-15',
+            start: '08:00',
+            end: '09:00',
+          },
+          {
+            id: 'next',
+            shift_date: '2030-01-14',
+            start: '09:00',
+            end: '11:30',
+            note: 'Coffee counter',
+          },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(reply({ shifts: [] }))
+  vi.stubGlobal('fetch', fetchMock)
+  render(
+    <OrganisationDashboard
+      organisation={{ ...organisation, role: 'employee' }}
+      accountEmail="banksia.worker@example.com"
+      onExpired={vi.fn()}
+    />,
+  )
+  expect(
+    screen.getByRole('heading', { name: 'Hello, banksia.worker' }),
+  ).toBeTruthy()
+  expect(screen.getByText(/Monday,? 7 January 2030 · Adelaide/)).toBeTruthy()
+  const next = await screen.findByRole('region', {
+    name: 'Next published shift',
+  })
+  expect(within(next).getByText(/Monday,? 14 January 2030/)).toBeTruthy()
+  expect(within(next).getByText('09:00–11:30 · 2 h 30 min')).toBeTruthy()
+  expect(within(next).getByText('Coffee counter')).toBeTruthy()
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(fetchMock.mock.calls[0][0]).toMatch(
+    /include_history=false&week_start_date=2030-01-07$/,
+  )
+  expect(fetchMock.mock.calls[2][0]).toMatch(
+    /include_history=false&week_start_date=2030-01-14$/,
+  )
+
+  const actions = screen.getByRole('group', { name: 'Quick actions' })
+  expect(within(actions).getAllByRole('button')).toHaveLength(4)
+  expect(
+    within(actions).queryByRole('button', { name: 'Weekly Roster' }),
+  ).toBeNull()
+  fireEvent.click(within(actions).getByRole('button', { name: 'My Shifts' }))
+  expect(await screen.findByRole('heading', { name: 'My shifts' })).toBeTruthy()
 })

@@ -13,7 +13,11 @@ import {
 type Session =
   | { status: 'loading' | 'guest' }
   | { status: 'error'; message: string }
-  | { status: 'authenticated'; organisation: Organisation | null }
+  | {
+      status: 'authenticated'
+      email: string
+      organisation: Organisation | null
+    }
 
 export default function App() {
   const [session, setSession] = useState<Session>({ status: 'loading' })
@@ -34,11 +38,12 @@ export default function App() {
 
     async function restoreSession() {
       try {
-        await api.me(controller.signal)
+        const { email } = await api.me(controller.signal)
         const organisations = await api.organisations(controller.signal)
         if (!controller.signal.aborted) {
           setSession({
             status: 'authenticated',
+            email,
             organisation: organisations[0] ?? null,
           })
         }
@@ -75,7 +80,7 @@ export default function App() {
   function showOrganisation(organisation: Organisation) {
     setSession((current) =>
       current.status === 'authenticated'
-        ? { status: 'authenticated', organisation }
+        ? { ...current, organisation }
         : current,
     )
   }
@@ -189,6 +194,7 @@ export default function App() {
             <OrganisationDashboard
               key={session.organisation.id}
               organisation={session.organisation}
+              accountEmail={session.email}
               onExpired={expireSession}
             />
           ) : (

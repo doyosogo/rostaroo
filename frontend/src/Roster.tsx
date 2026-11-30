@@ -1,3 +1,6 @@
+import { RosterGrid } from './RosterGrid'
+import type { RosterEditor as Editor } from './RosterGrid'
+import { useRosterContext } from './RosterContext'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, rosterApi, teamApi } from './api'
@@ -9,13 +12,7 @@ import type {
   ShiftInput,
   TeamMember,
 } from './api'
-import {
-  buttonClass,
-  destructiveClass,
-  errorMessage,
-  fieldClass,
-  linkClass,
-} from './Forms'
+import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
 import { ReviewHeading } from './ReviewHeading'
 import {
   addDays,
@@ -54,7 +51,6 @@ const publicationDate = new Intl.DateTimeFormat('en-AU', {
   timeZone: 'Australia/Adelaide',
 })
 
-type Editor = { date: string; shift?: RosterShift }
 type LoadedWeek = { roster: RosterDetail | null; members: TeamMember[] }
 
 export function WeeklyRoster({
@@ -80,6 +76,7 @@ export function WeeklyRoster({
   const restorePublicationFocus = useRef(false)
   const [reviewing, setReviewing] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
+  const context = useRosterContext(organisationId, monday, onExpired)
   const roster = week?.roster
   const draft = roster?.status === 'draft'
   const warnings =
@@ -227,7 +224,11 @@ export function WeeklyRoster({
   }
 
   function openEditor(next: Editor, trigger: HTMLButtonElement) {
-    if (editor?.date === next.date && editor.shift?.id === next.shift?.id)
+    if (
+      editor?.date === next.date &&
+      editor.shift?.id === next.shift?.id &&
+      editor.memberId === next.memberId
+    )
       return
     if (!canDiscard()) return
     setDirty(false)
@@ -515,7 +516,7 @@ export function WeeklyRoster({
       )}
       {draft && week?.roster && editor && (
         <ShiftEditor
-          key={editor.shift?.id ?? editor.date}
+          key={editor.shift?.id ?? `${editor.memberId}:${editor.date}`}
           editor={editor}
           monday={monday}
           sunday={sunday}
@@ -540,103 +541,18 @@ export function WeeklyRoster({
         />
       )}
       {week?.roster?.shifts.length === 0 && <p>No shifts assigned yet.</p>}
-      <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
-        {days.map((day, index) => {
-          const shifts = week?.roster?.shifts
-            .filter((shift) => shift.shift_date === day)
-            .sort(
-              (a, b) =>
-                a.start.localeCompare(b.start) ||
-                a.assigned_email.localeCompare(b.assigned_email),
-            )
-          return (
-            <li
-              key={day}
-              className="min-w-0 space-y-3 rounded-xl border border-[#cbd8cc] bg-white p-3"
-            >
-              <h3 className="font-semibold">
-                {weekdays[index]}{' '}
-                <time
-                  className="block font-normal text-[#40564c]"
-                  dateTime={day}
-                >
-                  {dateFormat.format(calendarDate(day))}
-                </time>
-              </h3>
-              {draft && week && (
-                <button
-                  className={linkClass}
-                  disabled={busy || reviewing || week.members.length === 0}
-                  aria-label={`Add shift for ${weekdays[index]}`}
-                  onClick={(event) =>
-                    openEditor({ date: day }, event.currentTarget)
-                  }
-                >
-                  Add shift
-                </button>
-              )}
-              {shifts?.length === 0 && (
-                <p className="text-sm text-[#40564c]">No shifts</p>
-              )}
-              <ul className="space-y-2">
-                {shifts?.map((shift) => (
-                  <li
-                    key={shift.id}
-                    className="space-y-1 rounded-lg border border-[#cbd8cc] bg-[#faf8f1] p-2 text-sm"
-                  >
-                    <p className="text-base font-bold tabular-nums">
-                      {shift.start}–{shift.end}
-                    </p>
-                    <details className="min-w-0">
-                      <summary className="cursor-pointer font-semibold">
-                        {shift.assigned_email
-                          .split('@')[0]
-                          .replace(/[._-]+/g, ' ')}
-                      </summary>
-                      <p className="mt-1 text-xs text-[#40564c]">
-                        {shift.assigned_email}
-                      </p>
-                    </details>
-                    {shift.note && (
-                      <p className="break-words text-xs text-[#40564c]">
-                        {shift.note}
-                      </p>
-                    )}
-                    {shift.availability && (
-                      <AvailabilityMessage availability={shift.availability} />
-                    )}
-                    {draft && (
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          className={linkClass}
-                          disabled={busy || reviewing}
-                          onClick={(event) =>
-                            openEditor(
-                              { date: day, shift },
-                              event.currentTarget,
-                            )
-                          }
-                          aria-label={`Edit shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className={destructiveClass}
-                          disabled={busy || reviewing}
-                          onClick={() => void removeShift(shift)}
-                          aria-label={`Delete shift for ${shift.assigned_email} on ${weekdays[index]} at ${shift.start}`}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          )
-        })}
-      </ol>
+      {week && (
+        <RosterGrid
+          days={days}
+          members={week.members}
+          shifts={roster?.shifts ?? []}
+          context={context}
+          draft={draft}
+          disabled={busy || reviewing}
+          onEdit={openEditor}
+          onDelete={(shift) => void removeShift(shift)}
+        />
+      )}
     </section>
   )
 }
@@ -746,7 +662,9 @@ function ShiftEditor({
               name="member"
               ref={employee}
               className={fieldClass}
-              defaultValue={editor.shift?.assigned_user_id ?? ''}
+              defaultValue={
+                editor.shift?.assigned_user_id ?? editor.memberId ?? ''
+              }
               required
             >
               <option value="" disabled>

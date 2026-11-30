@@ -49,3 +49,16 @@ Capture synthetic data only. Exclude passwords, session details, invitation code
 - [ ] **Roster and approvals** — Check all seven columns at wide desktop widths and stacked cards at mobile widths. Reveal a full email from a short assignment label. Verify original and proposed panels, advisory acknowledgements and blocking conflicts.
 - [ ] **Shift requests** — Jump between Create, Incoming and Outgoing. Try a published shift with an active request, then withdraw it and refresh. Confirm the shift becomes selectable again. Exercise consent and manager approval with separate profiles.
 - [ ] **Availability** — On a narrow viewport, use two intervals, remove one and try an overlapping interval. Check that labels remain visible, controls are easy to tap and validation is announced.
+
+## Milestone 14 — reference-led review
+
+**Manual browser verification pending.** Use separate synthetic manager and employee profiles and the Banksia demo or a synthetic roster with several team members.
+
+- [ ] **Wide desktop and 1024/768 px** — Verify the employee-by-day roster has seven dated columns, a fixed identity column when the schedule scrolls, and a scrollbar contained within the schedule. Tab to the schedule and scroll it with the keyboard. Reveal the full email from a short label, including two similar labels if possible.
+- [ ] **320 and 390 px** — Use the **Roster day** selector to move between dates. Verify the selected day and team names remain visible, time-off and shift text wrap, and the page has no sideways overflow.
+- [ ] **Scheduling context** — Compare available hours, an unavailable day, unsubmitted availability and approved time off with their source views. Verify a pending request does not appear as approved. Check that multiple assigned shifts remain visible even with availability warnings. The grid shows approved leave accessible to the current reviewer through the existing time-off endpoint.
+- [ ] **Draft and published actions** — In a draft, use Add shift in an employee/date cell and verify the employee and date are preselected. Edit, cancel, delete and review publication. On a published week, use **Amend roster** and **Change history** and verify standard cell editing is unavailable.
+- [ ] **Employee home** — Verify the greeting and Adelaide date, next published shift and duration, plus all four tiles. Try an account without a future published shift in the three-week look-ahead and an unavailable API. Confirm the employee can open cover and swaps directly and cannot open management views.
+- [ ] **Owner/manager home and focus** — Check the team count and current roster status against their source views. Try the five quick actions. Tab through the dashboard and menu, and check focus return after cancelling a grid editor or publication review.
+
+Suggested synthetic screenshots are the wide manager grid, a scrolled 1024 px grid showing the identity column, the 390 px selected-day roster and the 390 px employee dashboard with a next shift.

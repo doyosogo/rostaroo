@@ -15,11 +15,13 @@ import {
 export function MyShifts({
   organisationId,
   onExpired,
+  showRequestsInitially = false,
 }: {
   organisationId: string
   onExpired: () => void
+  showRequestsInitially?: boolean
 }) {
-  const [showRequests, setShowRequests] = useState(false)
+  const [showRequests, setShowRequests] = useState(showRequestsInitially)
   const [monday, setMonday] = useState(currentMonday)
   const [schedule, setSchedule] = useState<PersonalSchedule | null>(null)
   const [error, setError] = useState('')
