@@ -63,3 +63,30 @@ Use the desktop sidebar or, on a phone, the bottom navigation. For a manager, **
 - Swaps are created during the walkthrough. Propose a new swap using employee A's Saturday shift. As B, accept and select your Sunday shift. Verify the assignments remain unchanged until an eligible manager approves. Review and acknowledge any availability warnings before approval.
 - As Employee A, open My Time Off and verify the Monday request is pending. As the owner, approve it and try to schedule that employee on its date in the draft. The server should reject the assignment. Refresh as Employee A and verify the request now shows Approved.
 - Use the draft week to review publication and verify the employee profile sees new assignments after refreshing. To practise invitations, register a new synthetic `example.com` address and share its invitation code manually.
+
+## Reproduce the README gallery
+
+Install the project's frontend and backend dependencies using the [local setup guide](../README.md#local-setup). Start the local Docker engine. The capture script starts its own PostgreSQL 17 container, API and Vite server on dynamically assigned loopback ports and stops them on exit. The capture needs no running development services or local database credentials.
+
+From the repository root, install the screenshot tools into a separate temporary Python environment:
+
+```sh
+capture_tools=$(mktemp -d)
+python3.12 -m venv "$capture_tools"
+"$capture_tools/bin/python" -m pip install 'playwright==1.65.2' 'Pillow==13.0.0'
+```
+
+With local Google Chrome installed, run:
+
+```sh
+ROSTAROO_CHROMIUM_CHANNEL=chrome "$capture_tools/bin/python" scripts/capture_portfolio.py
+```
+
+Alternatively, install Playwright's bundled Chromium and run without the channel override:
+
+```sh
+"$capture_tools/bin/python" -m playwright install chromium
+"$capture_tools/bin/python" scripts/capture_portfolio.py
+```
+
+The script uses fresh browser contexts, sets the timezone to Australia/Adelaide and sets the browser clock to Monday morning of the freshly seeded week so upcoming shifts stay reproducible. The browser uses synthetic accounts from the guarded demo seed. The script generates a disposable password unless `ROSTAROO_DEMO_PASSWORD` is provided through private local environment configuration. It writes lossless WebP images to `docs/screenshots/` after all views are captured. Inspect the regenerated images before including them in a commit.

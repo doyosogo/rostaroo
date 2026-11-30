@@ -12,7 +12,30 @@ Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaid
 
 ## Screenshots
 
-Desktop roster and mobile rota screenshots are not currently included. Both views are available in the [local demo](docs/demo-walkthrough.md).
+Captured from a local Rostaroo instance using synthetic Banksia Café Demo accounts.
+
+### Weekly roster
+
+![Desktop weekly roster with employee rows, published shifts and availability across seven days](docs/screenshots/weekly-roster.webp)
+
+### Manager dashboard
+
+![Manager dashboard with the Banksia Café workspace, team count and current roster status](docs/screenshots/manager-dashboard.webp)
+
+### Time-off and shift management
+
+![Manager review showing a pending time-off request and an approved request](docs/screenshots/time-off-management.webp)
+
+![Manager review of a consented cover request, with original and proposed assignments and an availability warning](docs/screenshots/shift-changes.webp)
+
+### Mobile employee experience
+
+<p>
+  <img src="docs/screenshots/employee-mobile-dashboard.webp" width="235" alt="Mobile employee home with the next published shift and personal shortcuts">
+  <img src="docs/screenshots/employee-mobile-rota.webp" width="235" alt="Mobile weekly rota showing the featured shift, scheduled hours and bottom navigation">
+</p>
+
+[View the extended mobile rota](docs/screenshots/employee-mobile-rota-detail.webp) or [reproduce these captures locally](docs/demo-walkthrough.md#reproduce-the-readme-gallery).
 
 ## Reviewer guide
 
