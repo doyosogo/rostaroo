@@ -25,28 +25,17 @@ Use synthetic accounts and separate browser profiles. Record browser, viewport w
 
 Use the demo walkthrough and repeat the checklist above at **320 px**, **390 px**, **768 px** and desktop width. Include a long synthetic email, organisation name and shift note. Check text wrapping, day-card readability, date fields, invitation controls, navigation and action visibility. Repeat the narrow layout on a phone if available.
 
-For the visual review, open your browser's developer tools and enable its responsive/device toolbar. Select a responsive viewport, set its width to **390 CSS px** and check the roster and employee views. Record the actual viewport width with each screenshot. Exit responsive mode before capturing desktop views.
+For the visual review, open your browser's developer tools and enable its responsive/device toolbar. Select a responsive viewport, set its width to **390 CSS px** and check the roster and employee views. Record the viewport width when reporting an issue.
 
 With a keyboard, start at **Skip to main content**. Verify focus stays visible through the workspace controls and that employee navigation excludes manager controls. Open the publication and shift-request review panels. Confirm focus lands on the review heading, Tab reaches the available actions and Escape returns focus to the opener. On a published amendment, return from review and verify the entered reason remains. For confirmations handled by the browser, press Escape and check that no write occurs.
 
 Enter a draft shift without saving. Try changing weeks, hiding the roster or refreshing. Cancel the discard prompt and confirm the input is still present. Save and reload to verify persistence. Use two manager profiles to trigger a stale amendment or shift-change review. Confirm the failure gives a recovery action and the current schedule appears after reloading. Try an expired session and distinguish its login message from a network failure.
 
-### Screenshots for review
-
-Capture synthetic data only. Exclude passwords, session details, invitation codes and any personal information. Capture the populated roster and amendment history before approving the seeded cover or changing the roster.
-
-1. Desktop dashboard and main navigation.
-2. Desktop Weekly Roster with populated shifts.
-3. Mobile Weekly Roster with stacked day cards at approximately 390 px.
-4. Mobile My Availability with interval fields visible.
-5. Desktop manager approval or amendment review with feedback visible.
-6. Mobile My Shifts and the shift request form or review. Use two screenshots if needed.
-
 ## Milestone 13 follow-up — manual browser verification pending
 
-- [ ] **Workspace navigation** — Compare desktop sidebar and 320/390 px menu. Check the active view, role restrictions, Escape and focus return, logout and the discard prompts when leaving an edited roster or availability form.
+- [ ] **Workspace navigation** — Compare desktop sidebar and 320/390 px bottom navigation. Check the extra manager actions in the mobile menu. Check the active view, role restrictions, Escape and focus return, logout and the discard prompts when leaving an edited roster or availability form.
 - [ ] **Live overview** — Compare the team count and roster status with the owner views. Compare the employee’s published shift count and availability status with personal views. Check an unassigned week and an API failure.
-- [ ] **Roster and approvals** — Check all seven columns at wide desktop widths and stacked cards at mobile widths. Reveal a full email from a short assignment label. Verify original and proposed panels, advisory acknowledgements and blocking conflicts.
+- [ ] **Roster and approvals** — Check all seven columns at wide desktop widths and the selected-day grid at mobile widths. Reveal a full email from a short assignment label. Verify original and proposed panels, advisory acknowledgements and blocking conflicts.
 - [ ] **Shift requests** — Jump between Create, Incoming and Outgoing. Try a published shift with an active request, then withdraw it and refresh. Confirm the shift becomes selectable again. Exercise consent and manager approval with separate profiles.
 - [ ] **Availability** — On a narrow viewport, use two intervals, remove one and try an overlapping interval. Check that labels remain visible, controls are easy to tap and validation is announced.
 
@@ -61,13 +50,11 @@ Capture synthetic data only. Exclude passwords, session details, invitation code
 - [ ] **Employee home** — Verify the greeting and Adelaide date, next published shift and duration, plus all four tiles. Try an account without a future published shift in the three-week look-ahead and an unavailable API. Confirm the employee can open cover and swaps directly and cannot open management views.
 - [ ] **Owner/manager home and focus** — Check the team count and current roster status against their source views. Try the five quick actions. Tab through the dashboard and menu, and check focus return after cancelling a grid editor or publication review.
 
-Suggested synthetic screenshots are the wide manager grid, a scrolled 1024 px grid showing the identity column, the 390 px selected-day roster and the 390 px employee dashboard with a next shift.
-
-## Milestone 15 — reference-led workspace and rota
+## Current workspace and rota
 
 **Manual browser verification pending.** Use the synthetic Banksia accounts and existing demo walkthrough.
 
-- [ ] **Desktop** — Check the white sidebar, active navigation pill, account actions and neutral workspace. In Weekly Roster, verify searching and filtering change real member rows, and the pinned member column stays readable while scrolling. Compare row density, shift pills and Plus targets with the desktop JPG.
+- [ ] **Desktop** — Check the white sidebar, active navigation pill, account actions and neutral workspace. In Weekly Roster, verify searching and filtering change real member rows, and the pinned member column stays readable while scrolling. Check shift labels, density and Add shift targets at each width.
 - [ ] **Draft and published roster** — Open a draft Plus button with the keyboard and verify the selected employee and date. Check published amendment and history controls, multiple shifts per day, advisory warnings and confirmed leave.
 - [ ] **Employee mobile** — At 320 px and 390 px, check the workspace header, five fixed bottom actions and safe-area spacing. In Rota, compare the featured card, weekday rows, real hour totals, calendar/list switching and availability shortcut. Navigate weeks and verify the upcoming card omits past shifts and no-shift days are labelled. The rota feature card is scoped to the selected week, while Home looks ahead up to three weeks.
 - [ ] **Manager mobile** — Use Schedule, Team, Time Off and Changes from the bottom bar. Open the manager menu for Team Availability and personal tools. Check selected-day editing, focus return and lack of page-wide horizontal overflow.

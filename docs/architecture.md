@@ -12,7 +12,7 @@ flowchart LR
 
 ## Application structure
 
-React routes and views in `frontend/src` cover account setup, team management and employee and manager workflows. The shared API client sends credentials with requests, sets the CSRF header on writes and handles API errors. FastAPI routes in `backend/app/api` validate inputs and resolve the signed-in member before accessing data. SQLAlchemy models describe relationships and constraints. Alembic applies incremental schema changes. Tests use a separately named PostgreSQL database because SQLite would miss the range exclusions and row locking that Rostaroo relies on.
+React views in `frontend/src` share workspace navigation across the desktop sidebar and mobile bottom bar. The manager grid combines scoped roster, availability and approved time-off data. The employee home checks the current Adelaide week and at most two following weeks through the personal published-shifts endpoint. The shared API client sends credentials with requests, sets the CSRF header on writes and handles API errors. FastAPI routes in `backend/app/api` validate inputs and resolve the signed-in member before accessing data. SQLAlchemy models describe relationships and constraints. Alembic applies incremental schema changes. Tests use a separately named PostgreSQL database because SQLite would miss the range exclusions and row locking that Rostaroo relies on.
 
 ## Main relationships
 
@@ -33,7 +33,7 @@ Passwords use Argon2id. An HttpOnly, SameSite cookie carries the opaque session 
 
 Managers edit a draft, review advisory availability warnings and publish it. Employees can then see their own assignments. A published roster changes only through an explicit amendment or approved shift-change request. The audit trail keeps before-and-after details even when a shift is removed.
 
-Database constraints protect membership references, time bounds and shift overlaps. Approval of time off rejects existing assignments on the requested dates. Roster writes take the roster lock before any affected membership locks, and take membership locks in a stable order. Time-off approval uses the same membership lock to coordinate with scheduling writes. A stale roster revision prevents approval against an outdated review. A swap temporarily defers the overlap constraint for its two updates and checks it before committing. Both assignments and their audit entries commit in the same transaction.
+Database constraints protect membership references, time bounds and shift overlaps. Approval of time off rejects existing assignments on the requested dates. Roster writes take the roster lock before any affected membership locks, and take membership locks in a stable order. Time-off approval uses the same membership lock to coordinate with scheduling writes. A stale roster revision prevents approval against an outdated review. Publication checks the reviewed draft timestamp before publishing. A swap temporarily defers the overlap constraint for its two updates and checks it before committing. Both assignments and their audit entries commit in the same transaction.
 
 ## Security and operational limits
 

@@ -22,7 +22,7 @@ For a first seed only, run:
 (cd backend && .venv/bin/python -m app.demo_seed)
 ```
 
-Set the opt-in flag back to `false` afterwards. The command creates all records in one transaction. Running it again preserves the original weeks, passwords and edits. A conflicting synthetic name or email produces a refusal for you to inspect. The seed does not reset data. If the demo was seeded in a previous week, navigate to that week in Rostaroo.
+Set the opt-in flag back to `false` afterwards. The command creates all records in one transaction. Running it again preserves the original weeks, passwords and edits. A conflicting synthetic name or email produces a refusal for you to inspect. The seed does not reset data. The published sample stays in the Adelaide week of the first seed, with its draft in the following week. If it was seeded earlier, start at **This week** and use **Previous week** until the populated published week appears. Use those dates in the employee rota. Home’s upcoming card only considers future shifts in its three-week look-ahead.
 
 Start the API and frontend in separate terminals from the repository root:
 
@@ -45,6 +45,10 @@ Open `http://127.0.0.1:5173`. Keep the owner, Employee A and Employee B in separ
 
 Each account uses the password set locally before the first successful seed.
 
+## Find your way around
+
+Use the desktop sidebar or, on a phone, the bottom navigation. For a manager, **Schedule** opens the day-focused roster and **Changes** opens shift approvals. Team Availability is in the manager menu. For an employee, **Rota** shows personal published assignments and **Cover** opens personal shift requests.
+
 ## Pre-seeded scenarios
 
 - **Owner or manager** — open Team to find four memberships, then inspect the two employee availability templates. Open Weekly Roster for the Adelaide week containing the first seed date and advance a week to see the draft.
@@ -56,6 +60,6 @@ Each account uses the password set locally before the first successful seed.
 
 - Sign in as the owner and check the dashboard navigation, Team, Team Availability and the published roster's Change history. As Employee A, open My Availability and My Shifts. Confirm the published Saturday assignment shows the changed note and personal history.
 - Approve the pre-seeded cover as the owner. Refresh both employee schedules and check that Thursday transferred and appears in their histories. Review it before proceeding, since approval changes the roster revision.
-- Propose a new swap using employee A's Saturday shift. As B, accept and select your Sunday shift. Verify the assignments remain unchanged until an eligible manager approves. Review and acknowledge any availability warnings before approval.
+- Swaps are created during the walkthrough. Propose a new swap using employee A's Saturday shift. As B, accept and select your Sunday shift. Verify the assignments remain unchanged until an eligible manager approves. Review and acknowledge any availability warnings before approval.
 - As Employee A, open My Time Off and verify the Monday request is pending. As the owner, approve it and try to schedule that employee on its date in the draft. The server should reject the assignment. Refresh as Employee A and verify the request now shows Approved.
 - Use the draft week to review publication and verify the employee profile sees new assignments after refreshing. To practise invitations, register a new synthetic `example.com` address and share its invitation code manually.

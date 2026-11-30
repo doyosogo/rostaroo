@@ -1,18 +1,18 @@
 # Rostaroo
 
-Rostaroo is a locally runnable portfolio project for small Australian hospitality teams, starting with cafés and restaurants in Adelaide. It brings weekly scheduling, availability and shift changes into one place so staff and managers can work from the same roster.
+Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaide. It gives owners, managers and employees a shared place to plan weekly rosters, communicate availability and review changes to published shifts.
 
 ## What you can try
 
 - **Team setup** — create an organisation, issue one-time invitations and assign owner, manager and employee access.
-- **Availability and rostering** — enter recurring availability, build a weekly draft, review scheduling warnings and publish assignments.
-- **Employee schedules** — see your own published shifts and the history of amendments affecting them.
+- **Desktop scheduling** — build a weekly draft in an employee-by-day grid. Filter team members, see availability and approved time off, review scheduling warnings and publish assignments.
+- **Mobile employee rota** — use bottom navigation to see your next published shift, browse the weekly rota and review changes to your own assignments.
 - **Time off and shift changes** — request full-day time off, propose cover or a same-week swap, and review requests before assignments change.
 - **Health check** — verify the API starts independently of PostgreSQL.
 
 ## Screenshots
 
-Desktop roster and mobile My Shifts screenshots are pending the manual visual review. The [demo walkthrough](docs/demo-walkthrough.md) shows how to open both views locally.
+Desktop roster and mobile rota screenshots are not currently included. Both views are available in the [local demo](docs/demo-walkthrough.md).
 
 ## Reviewer guide
 
@@ -29,7 +29,7 @@ Desktop roster and mobile My Shifts screenshots are pending the manual visual re
 | --- | --- |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, Vitest, ESLint and Prettier |
 | Backend | Python, FastAPI, Uvicorn, SQLAlchemy, Alembic, Psycopg, Pytest and Ruff |
-| Local database | PostgreSQL and Docker Compose |
+| Local database | PostgreSQL 17 and Docker Compose |
 
 ```text
 rostaroo/
@@ -53,6 +53,12 @@ rostaroo/
     ├── migrations/          # Alembic environment and schema revisions
     └── tests/               # API tests
 ```
+
+## Engineering overview
+
+React renders the role-aware workspace and uses a shared TypeScript API client. FastAPI validates input and checks organisation membership and role before accessing SQLAlchemy models. Passwords use Argon2id. Sessions use HttpOnly cookies, and writes require a trusted origin and the CSRF header.
+
+Alembic versions the PostgreSQL schema. Database constraints prevent overlapping assignments, while transactions and row locks coordinate scheduling writes with approved time off. Version checks reject stale publication or amendment decisions. A cover or swap approval commits the assignment changes and audit entries together. [Architecture and concurrency details](docs/architecture.md)
 
 ## Local setup
 
@@ -117,45 +123,11 @@ docker compose ps db
 
 The database is published on `127.0.0.1` and stores data in the `postgres_data` named volume. Compose reports health using `pg_isready`. Initialisation variables apply when the volume is first created. Editing them later requires coordinating changes with the database inside the existing volume.
 
-Use `docker compose stop db` to stop PostgreSQL and keep the data. Revision `0001_accounts` creates the account schema. Revision `0002_invitations` adds the invitations table and preserves existing accounts and memberships. Revision `0003_availability` adds the recurring availability tables and enables the PostgreSQL `btree_gist` extension. Revision `0004_draft_rosters` adds the draft roster and shift tables using the existing `btree_gist` extension. Revision `0005_roster_publication` widens the status column, adds UTC `published_at` and a publisher user foreign key, and requires both publication fields only for published rows. It preserves existing drafts and assignments. Revision `0006_time_off` adds the time-off request table and its constraints. Revision `0007_roster_amendments` adds published revision metadata and the amendment audit table. Existing published rosters start at revision 1 and drafts remain at revision 0. Revision `0008_shift_change_requests` adds the consent and decision history and makes the shift overlap check deferrable for atomic swaps. Use `alembic upgrade head` to apply pending revisions. From `backend/`, run `.venv/bin/alembic check` to compare the live schema with the SQLAlchemy models. Downgrading revisions can remove their data. The publication migration refuses to downgrade once published rosters exist.
-
-### Verify the live database from Terminal 2
-
-After starting the local Docker engine, run the PostgreSQL setup commands above from the repository root. The `ps` output should show `db` as healthy. Then run the following from the same root to verify the application's SQLAlchemy connection and Alembic's live database access:
+Use `docker compose stop db` to stop PostgreSQL and retain the data. The current migration head is `0008_shift_change_requests`. To verify the local schema after setup:
 
 ```sh
-(
-  cd backend &&
-  .venv/bin/python - <<'PY'
-from sqlalchemy import create_engine, text
-from app.db.config import get_database_url
-
-try:
-    engine = create_engine(get_database_url())
-    try:
-        with engine.connect() as connection:
-            if connection.execute(text("SELECT 1")).scalar_one() != 1:
-                raise RuntimeError("Unexpected query result")
-    finally:
-        engine.dispose()
-except Exception:
-    raise SystemExit("Database connectivity check failed. Check the service and local configuration.")
-
-print("PostgreSQL SELECT 1 passed")
-PY
-) &&
-(
-  cd backend &&
-  if .venv/bin/alembic current >/dev/null 2>&1; then
-    printf '%s\n' 'Alembic live database check passed'
-  else
-    printf '%s\n' 'Alembic live database check failed' >&2
-    exit 1
-  fi
-)
+(cd backend && .venv/bin/alembic current --check-heads && .venv/bin/alembic check)
 ```
-
-`alembic current` checks the database's revision state without applying migrations. Expect revision `0008_shift_change_requests (head)` when you run `alembic current` without output redirection.
 
 ## Demo accounts
 
@@ -165,7 +137,7 @@ The optional demo creates **Banksia Café Demo** in the standard local developme
 (cd backend && .venv/bin/python -m app.demo_seed)
 ```
 
-The seed preserves existing demo records on rerun. Set the opt-in flag back to `false` after seeding. See the [demo walkthrough](docs/demo-walkthrough.md) for accounts, prerequisites and sample scenarios.
+The seed provides an owner, a manager and two employees with synthetic `example.com` accounts. Set the opt-in flag back to `false` after seeding. Reruns preserve the original accounts and roster weeks. The [demo walkthrough](docs/demo-walkthrough.md) lists the accounts and shows where to find the seeded week, cover request and audit history, and how to propose a swap.
 
 ## Tests and checks
 

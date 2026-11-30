@@ -53,7 +53,7 @@ Rostaroo uses 256 random bits for each code and stores only its SHA-256 digest. 
 
 ### Local invitation walkthrough
 
-1. Apply the migration and start the frontend and API using the commands above.
+1. Apply the migration and start the frontend and API using the [local setup commands](../README.md#local-setup).
 2. Register with a synthetic `example.com` account and create an organisation.
 3. Open **Manage team**, enter a second synthetic email, choose **Employee**, and select **Create invitation**. Copy the code.
 4. Open the frontend in another browser profile or private window. Register or log in using the invited email and enter the code under **Join a team**.
@@ -130,7 +130,7 @@ Recurring availability does not account for time off, public holidays, date-spec
 
 ## Weekly rosters and publication
 
-Owners and managers can open **Weekly roster**, select a Monday-to-Sunday week, and create or open its draft. A shift assigns one current organisation member to one date, with an optional note of up to 200 characters. Drafts stay private to organisation owners and managers. Published rosters are read-only through ordinary shift endpoints. Owners and managers can make changes through **Amend roster**. Assigned shifts appear in each member’s **My shifts** view.
+Owners and managers can open **Weekly roster**, select a Monday-to-Sunday week, and create or open its draft. Search or filter loaded team members in the desktop grid. On mobile, use **Schedule** and the **Roster day** selector. A shift assigns one current organisation member to one date, with an optional note of up to 200 characters. Drafts stay private to organisation owners and managers. Published rosters are read-only through ordinary shift endpoints. Owners and managers can make changes through **Amend roster**. Assigned shifts appear in each member’s **My shifts** view, labelled **Rota** in the mobile bottom navigation.
 
 | Endpoint | Behaviour |
 | --- | --- |
@@ -164,12 +164,12 @@ Shift creation, editing and deletion take the same row lock before checking whet
 
 ### Local publication walkthrough
 
-1. Start PostgreSQL, apply the migration with `alembic upgrade head` and start the frontend and API using the commands above.
+1. Start PostgreSQL, apply the migration with `alembic upgrade head` and start the frontend and API using the [local setup commands](../README.md#local-setup).
 2. Create a synthetic organisation and invite a synthetic employee. Sign in as the employee and save Monday availability such as 09:00–14:00.
 3. Sign in as the owner, open **Weekly roster** and create a draft. Add a Monday shift from 09:00 to 12:00. Reopen that week after refreshing to confirm persistence.
 4. Try a second Monday shift from 11:00 to 13:00 for the same member and check the overlap error. Then use **Check availability** for a non-overlapping shift outside the submitted hours and confirm the warning still permits saving.
 5. In a separate employee session, open **My shifts** for that week and check that its draft assignments are absent.
-6. As the owner or manager, open **Publish roster**, review the whole week and the assigned-shift count, acknowledge any warnings, and choose **Confirm publication**. A published calendar is read-only.
+6. As the owner or manager, open **Publish roster**, review the whole week and the assigned-shift count, acknowledge any warnings, and choose **Confirm publication**. Use **Amend roster** for published corrections.
 7. In the employee session, choose **Refresh shifts** and check the assigned hours and note. A colleague with no assignments should still see an empty week.
 
 Review a roster carefully before publishing. Published corrections use the amendment workflow. Unpublishing and notification delivery are future work. Rostering checks approved time off. Public holidays, date-specific availability exceptions, payroll and employment awards are outside the app’s scope.
@@ -198,7 +198,7 @@ Shift writes lock the roster first, preserving the publication guard, and then l
 
 ### Local walkthrough
 
-1. Apply `alembic upgrade head` and start both apps using the commands above.
+1. Apply `alembic upgrade head` and start both apps using the [local setup commands](../README.md#local-setup).
 2. Use a synthetic employee account to submit a date range. Verify it appears as Pending. As an owner or manager, open **Time-off requests**, approve it and verify the employee sees Approved.
 3. Try drafting a shift for that employee on an approved date and confirm the conflict. Then submit a new request covering an existing assignment and confirm that approval is blocked.
 4. Remove a conflicting draft shift and retry approval. Repeat with a published assignment. Resolve that conflict through a published amendment before retrying approval.
@@ -238,7 +238,7 @@ There are no automatic notifications. Employees must reopen or refresh Rostaroo 
 
 ## Shift cover and swaps
 
-Under **My shifts → My shift requests**, choose one of your published assignments, a colleague and either **Cover** or **Swap**. An optional note can describe the request. The colleague can decline or accept. For a swap, the colleague chooses one of their own published assignments in the same roster week when accepting. Requesters see the proposal and the counterpart the colleague chose. The colleague directory contains names represented by account emails and IDs. It contains no schedules.
+Under **Shift cover & swaps** in the sidebar or **Cover** on mobile, choose one of your published assignments, a colleague and either **Cover** or **Swap**. An optional note can describe the request. The colleague can decline or accept. For a swap, the colleague chooses one of their own published assignments in the same roster week when accepting. Requesters see the proposal and the counterpart the colleague chose. The colleague directory contains names represented by account emails and IDs. It contains no schedules.
 
 An accepted request waits for a manager to review the original and proposed assignments, eligibility conflicts and availability warnings. Only an owner or manager in the organisation can lodge the final decision, and neither participant can give that decision. A confirmed approval transfers the covered shift or exchanges the two swap assignees. Dates, hours and assignment notes stay with their original shifts.
 
@@ -281,7 +281,7 @@ The request, assignments, revision and audit rows commit together. A cover adds 
 ### Local walkthrough
 
 1. Apply `alembic upgrade head`, start both apps and use synthetic accounts. Create an organisation with two employees and publish a week with a shift for each.
-2. As employee A, open **My shifts → My shift requests**. Propose a swap with employee B. As B, select one of your own shifts in that week and accept. Both schedules should still show the original assignments.
+2. As employee A, open **Shift cover & swaps** in the sidebar or **Cover** on mobile. Propose a swap with employee B. As B, select one of your own shifts in that week and accept. Both schedules should still show the original assignments.
 3. As the owner, open **Shift change requests**, review the proposal, acknowledge any availability warnings and confirm approval. Refresh both personal schedules and check their change histories.
 4. Repeat with a cover request and check that only the selected assignment transfers. To check stale handling, amend a roster after consent and retry the old approval. Create a new request for the new revision.
 
