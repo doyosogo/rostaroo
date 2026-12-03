@@ -7,13 +7,7 @@ import {
   relativeDay,
 } from './shiftPresentation'
 import { useEffect, useState } from 'react'
-import {
-  ApiError,
-  availabilityApi,
-  fetchMyShifts,
-  rosterApi,
-  teamApi,
-} from './api'
+import { ApiError, availabilityApi, fetchMyShifts } from './api'
 import type { Organisation, PersonalShift } from './api'
 import { errorMessage, linkClass } from './Forms'
 import {
@@ -33,17 +27,7 @@ const personalActions = [
   ['time-off', 'My Time Off', 'leave'],
   ['personal-shift-changes', 'Shift Cover & Swaps', 'cover'],
 ] as const satisfies readonly (readonly [string, string, IconName])[]
-const managerActions = [
-  ['roster', 'Weekly Roster'],
-  ['team', 'Team'],
-  ['team-availability', 'Team Availability'],
-  ['time-off-requests', 'Time-Off Requests'],
-  ['shift-changes', 'Shift Change Requests'],
-] as const
-
-type Action = (
-  (typeof personalActions)[number] | (typeof managerActions)[number]
-)[0]
+type Action = (typeof personalActions)[number][0]
 type Summary = { heading: string; value: string }
 type Details = { cards: Summary[]; next: PersonalShift | null }
 
@@ -77,8 +61,7 @@ export function WorkspaceOverview({
   const [details, setDetails] = useState<Details | null>(null)
   const [error, setError] = useState('')
   const [attempt, retry] = useState(0)
-  const { id, role } = organisation
-  const employee = role === 'employee'
+  const { id } = organisation
 
   useEffect(() => {
     const controller = new AbortController()
@@ -86,13 +69,12 @@ export function WorkspaceOverview({
     async function load() {
       try {
         const now = new Date()
-        let result: Details
-        if (employee) {
-          const [next, availability] = await Promise.all([
-            nextShift(id, now, signal),
-            availabilityApi.own(id, signal),
-          ])
-          result = {
+        const [next, availability] = await Promise.all([
+          nextShift(id, now, signal),
+          availabilityApi.own(id, signal),
+        ])
+        if (!signal.aborted) {
+          setDetails({
             next,
             cards: [
               {
@@ -103,33 +85,8 @@ export function WorkspaceOverview({
                     : 'Submitted',
               },
             ],
-          }
-        } else {
-          const [members, [roster]] = await Promise.all([
-            teamApi.members(id, signal),
-            rosterApi.week(id, currentMonday(now), signal),
-          ])
-          result = {
-            next: null,
-            cards: [
-              {
-                heading: 'Team members',
-                value: members.length
-                  ? String(members.length)
-                  : 'No team members',
-              },
-              {
-                heading: 'Roster this week',
-                value: roster
-                  ? roster.status === 'draft'
-                    ? 'Draft'
-                    : 'Published'
-                  : 'No roster yet',
-              },
-            ],
-          }
+          })
         }
-        if (!signal.aborted) setDetails(result)
       } catch (cause) {
         if (signal.aborted) return
         if (cause instanceof ApiError && cause.status === 401) onExpired()
@@ -138,21 +95,19 @@ export function WorkspaceOverview({
     }
     void load()
     return () => controller.abort()
-  }, [id, employee, attempt, onExpired])
+  }, [id, attempt, onExpired])
 
   const next = details?.next
   return (
     <div className="mt-4 space-y-4">
-      {employee && (
-        <div>
-          <h2 className="font-serif text-2xl">
-            Hello{accountEmail ? `, ${accountEmail.split('@')[0]}` : ''}
-          </h2>
-          <p className="text-sm text-[#40564c]">
-            {fullDate.format(calendarDate(adelaideDay()))} · Adelaide
-          </p>
-        </div>
-      )}
+      <div>
+        <h2 className="font-serif text-2xl">
+          Hello{accountEmail ? `, ${accountEmail.split('@')[0]}` : ''}
+        </h2>
+        <p className="text-sm text-[#40564c]">
+          {fullDate.format(calendarDate(adelaideDay()))} · Adelaide
+        </p>
+      </div>
       {error && (
         <div className="space-y-2">
           <p role="alert">Could not load the overview. {error}</p>
@@ -168,7 +123,7 @@ export function WorkspaceOverview({
         </div>
       )}
       {!details && !error && <p role="status">Loading overview…</p>}
-      {employee && details && (
+      {details && (
         <section className="featured-shift" aria-labelledby="next-shift-title">
           <h2 id="next-shift-title" className="featured-label">
             <Icon name="shifts" /> Next published shift
@@ -200,28 +155,17 @@ export function WorkspaceOverview({
         aria-label="Quick actions"
         role="group"
       >
-        {employee
-          ? personalActions.map(([action, label, icon]) => (
-              <button
-                type="button"
-                key={action}
-                className="workspace-card flex min-h-20 flex-col items-start gap-2 text-left font-semibold text-[#244c3e] hover:bg-[#eef3e9]"
-                onClick={() => onOpen(action)}
-              >
-                <Icon name={icon} />
-                {label}
-              </button>
-            ))
-          : managerActions.map(([action, label]) => (
-              <button
-                type="button"
-                key={action}
-                className="workspace-card min-h-12 text-left font-semibold hover:bg-[#eef3e9]"
-                onClick={() => onOpen(action)}
-              >
-                {label}
-              </button>
-            ))}
+        {personalActions.map(([action, label, icon]) => (
+          <button
+            type="button"
+            key={action}
+            className="workspace-card flex min-h-20 flex-col items-start gap-2 text-left font-semibold text-[#244c3e] hover:bg-[#eef3e9]"
+            onClick={() => onOpen(action)}
+          >
+            <Icon name={icon} />
+            {label}
+          </button>
+        ))}
       </div>
       {details && (
         <dl className="grid gap-2 sm:grid-cols-2">

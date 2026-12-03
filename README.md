@@ -102,7 +102,9 @@ cd frontend
 npm run dev
 ```
 
-Open http://127.0.0.1:5173 to register or log in. The dev server uses a fixed port so it stays aligned with the API's default CORS origins.
+Open http://127.0.0.1:5173 to register or log in. If another project is using port 5173, run `npm run dev -- --port 5174` from `frontend` and open http://127.0.0.1:5174.
+
+The local `.env.example` allows both ports on `127.0.0.1`. If you already have a root `.env`, add `http://127.0.0.1:5174` to its `CORS_ORIGINS` JSON array, keeping the existing origins, and restart the API. Apply the same change to any shell override of `CORS_ORIGINS`. Both frontend ports use the API on port 8000.
 
 ### Run the API
 

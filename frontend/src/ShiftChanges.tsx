@@ -549,10 +549,14 @@ function TargetResponse({
   )
 }
 
-export function ManageShiftChanges({ organisationId, onExpired }: Props) {
+export function ManageShiftChanges({
+  organisationId,
+  onExpired,
+  initialRequestId,
+}: Props & { initialRequestId?: string }) {
   const [rows, setRows] = useState<ShiftChange[] | null>(null)
   const [review, setReview] = useState<ChangeReview | null>(null)
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(initialRequestId ?? '')
   const [attempt, setAttempt] = useState(0)
   const [ack, setAck] = useState(false)
   const [response, setResponse] = useState('')

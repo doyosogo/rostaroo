@@ -11,6 +11,7 @@ import { OrganisationDashboard } from './Team'
 
 // Workflow tests isolate the landing-page requests from the workflow under test.
 vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
+vi.mock('./ManagerDashboard', () => ({ ManagerDashboard: () => null }))
 
 // Keep core roster API assertions independent of auxiliary scheduling context.
 vi.mock('./RosterContext', () => ({

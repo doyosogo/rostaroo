@@ -11,6 +11,7 @@ import { OrganisationDashboard } from './Team'
 import type { Organisation } from './api'
 
 vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
+vi.mock('./ManagerDashboard', () => ({ ManagerDashboard: () => null }))
 
 const organisation: Organisation = {
   id: 'demo',

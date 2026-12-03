@@ -34,6 +34,8 @@ it('opens and closes mobile navigation and selects a labelled workspace view', a
       .fn<typeof fetch>()
       .mockResolvedValueOnce(reply([]))
       .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]))
       .mockResolvedValueOnce(reply({ shifts: [] })),
   )
   render(
@@ -105,8 +107,17 @@ it('reports overview errors and reloads real management data on retry', async ()
       .fn<typeof fetch>()
       .mockResolvedValueOnce(reply({}, 500))
       .mockResolvedValueOnce(reply([]))
-      .mockResolvedValueOnce(reply([{ id: 'member' }]))
-      .mockResolvedValueOnce(reply([{ status: 'published' }])),
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(
+        reply([{ id: 'member', email: 'staff@example.com' }]),
+      )
+      .mockResolvedValueOnce(reply([{ id: 'roster', status: 'published' }]))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(reply([]))
+      .mockResolvedValueOnce(
+        reply({ id: 'roster', status: 'published', shifts: [] }),
+      ),
   )
   render(
     <OrganisationDashboard organisation={organisation} onExpired={vi.fn()} />,
@@ -115,8 +126,8 @@ it('reports overview errors and reloads real management data on retry', async ()
     'Could not load the overview.',
   )
   fireEvent.click(screen.getByRole('button', { name: 'Retry overview' }))
-  expect(await screen.findByText('Published')).toBeTruthy()
-  expect(screen.getByText('1')).toBeTruthy()
+  expect(await screen.findByText('Published roster')).toBeTruthy()
+  expect(screen.getAllByText('1')).toHaveLength(2)
 })
 
 it('skips past Adelaide shifts, stops on the next populated week and opens the existing employee action', async () => {

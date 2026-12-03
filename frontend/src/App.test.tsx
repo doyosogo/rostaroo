@@ -10,6 +10,11 @@ import App from './App'
 
 // Workflow tests isolate the landing-page requests from the workflow under test.
 vi.mock('./WorkspaceOverview', () => ({ WorkspaceOverview: () => null }))
+vi.mock('./ManagerDashboard', () => ({
+  ManagerDashboard: ({ organisation }: { organisation: { name: string } }) => (
+    <h1>{organisation.name}</h1>
+  ),
+}))
 
 const organisation = {
   id: 'synthetic-organisation',

@@ -1,4 +1,8 @@
 const paths = {
+  store:
+    'M4 11v10h16V11 M3 11l2-6h14l2 6 M3 11c0 3 4 3 4 0 0 3 5 3 5 0 0 3 5 3 5 0 0 3 4 3 4 0 M10 21v-5h4v5',
+  pin: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  arrow: 'M3 12h17m-6-6 6 6-6 6',
   overview: 'M3 10l9-7 9 7v10H3z M9 20v-6h6v6',
   shifts: 'M4 6h16v14H4z M8 3v6 M16 3v6 M4 11h16 M8 15h2 M14 15h2',
   availability: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2',

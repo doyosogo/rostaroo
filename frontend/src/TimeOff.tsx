@@ -1,3 +1,4 @@
+import { ReviewHeading } from './ReviewHeading'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, timeOffApi } from './api'
@@ -208,7 +209,11 @@ export function MyTimeOff({ organisationId, onExpired }: Props) {
   )
 }
 
-export function TimeOffManagement({ organisationId, onExpired }: Props) {
+export function TimeOffManagement({
+  organisationId,
+  onExpired,
+  initialRequestId,
+}: Props & { initialRequestId?: string }) {
   const [filter, setFilter] = useState<Filter>('pending')
   const load = useCallback(
     (signal: AbortSignal) => timeOffApi.review(organisationId, filter, signal),
@@ -280,9 +285,15 @@ export function TimeOffManagement({ organisationId, onExpired }: Props) {
       <ul className="space-y-3">
         {view.rows?.map((row) => (
           <li key={row.id} className={card}>
-            <h3 className="break-all font-semibold">
-              {row.requester_email} · {row.requester_role}
-            </h3>
+            {row.id === initialRequestId ? (
+              <ReviewHeading id="dashboard-time-off-review">
+                {row.requester_email} · {row.requester_role}
+              </ReviewHeading>
+            ) : (
+              <h3 className="break-all font-semibold">
+                {row.requester_email} · {row.requester_role}
+              </h3>
+            )}
             <RequestDetails row={row} />
             {row.status === 'pending' && (
               <form

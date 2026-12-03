@@ -1,5 +1,7 @@
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
+import { ManagerDashboard } from './ManagerDashboard'
+import { accountInitials } from './workspaceIdentity'
 import { WorkspaceOverview } from './WorkspaceOverview'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -94,6 +96,7 @@ export function OrganisationDashboard({
   onExpired: () => void
 }) {
   const [view, setView] = useState<WorkspaceView>('overview')
+  const [requestId, setRequestId] = useState<string>()
   const [menuOpen, setMenuOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
   const menu = useRef<HTMLButtonElement>(null)
@@ -111,7 +114,7 @@ export function OrganisationDashboard({
     focusView.current = false
   }, [view])
 
-  function select(next: WorkspaceView) {
+  function select(next: WorkspaceView, initialRequestId?: string) {
     const target = next === view ? 'overview' : next
     if (target === view) {
       setMenuOpen(false)
@@ -130,6 +133,7 @@ export function OrganisationDashboard({
     setDirty(false)
     setMenuOpen(false)
     focusView.current = true
+    setRequestId(initialRequestId)
     setView(target)
   }
 
@@ -168,13 +172,20 @@ export function OrganisationDashboard({
         }}
       >
         <div className="workspace-brand">
-          <span className="workspace-mark" aria-hidden="true">
-            R
-          </span>
-          <div>
-            <strong>Rostaroo</strong>
-            <span className="workspace-location">{organisation.name}</span>
-          </div>
+          <img
+            className="workspace-mark"
+            src={`${import.meta.env.BASE_URL}brand/rostaroo-mark.png`}
+            alt=""
+          />
+          <img
+            className="workspace-wordmark"
+            src={`${import.meta.env.BASE_URL}brand/rostaroo-wordmark.png`}
+            alt="Rostaroo"
+          />
+        </div>
+        <div className="workspace-organisation">
+          <Icon name="store" />
+          <span>{organisation.name}</span>
         </div>
         <button
           ref={menu}
@@ -207,10 +218,22 @@ export function OrganisationDashboard({
             </div>
           )}
         </nav>
-        <div className="workspace-account">
-          {accountEmail && <span title={accountEmail}>{accountEmail}</span>}
-          {accountControl}
-        </div>
+        {(accountEmail || accountControl) && (
+          <div className="workspace-account">
+            {accountEmail && (
+              <>
+                <span className="workspace-avatar" aria-hidden="true">
+                  {accountInitials(accountEmail)}
+                </span>
+                <div className="workspace-account-identity">
+                  <strong title={accountEmail}>{accountEmail}</strong>
+                  <span>{organisation.role}</span>
+                </div>
+              </>
+            )}
+            {accountControl}
+          </div>
+        )}
       </aside>
       <nav
         className="workspace-bottom-nav"
@@ -236,9 +259,17 @@ export function OrganisationDashboard({
         tabIndex={-1}
         id="workspace-view"
         aria-label={`${label} workspace`}
-        className="workspace-content"
+        className={`workspace-content ${view === 'overview' && canManage ? 'workspace-content-dashboard' : ''}`}
       >
-        {view === 'overview' && (
+        {view === 'overview' && canManage && (
+          <ManagerDashboard
+            organisation={organisation}
+            accountEmail={accountEmail}
+            onOpen={select}
+            onExpired={onExpired}
+          />
+        )}
+        {view === 'overview' && !canManage && (
           <div className="workspace-card">
             <p className="mb-1 font-semibold capitalize text-[#40564c]">
               {organisation.role} dashboard
@@ -284,10 +315,10 @@ export function OrganisationDashboard({
         )}
         {view === 'time-off' && <MyTimeOff {...props} />}
         {view === 'time-off-requests' && canManage && (
-          <TimeOffManagement {...props} />
+          <TimeOffManagement {...props} initialRequestId={requestId} />
         )}
         {view === 'shift-changes' && canManage && (
-          <ManageShiftChanges {...props} />
+          <ManageShiftChanges {...props} initialRequestId={requestId} />
         )}
         {(view === 'shifts' || view === 'personal-shift-changes') && (
           <MyShifts
