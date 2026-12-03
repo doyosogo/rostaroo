@@ -1,9 +1,11 @@
+import { WorkspacePageHeader } from './WorkspacePageHeader'
+import { RosterMetrics, RosterStatus } from './RosterSummary'
 import { Icon } from './Icon'
 import { RosterGrid } from './RosterGrid'
 import type { RosterEditor as Editor } from './RosterGrid'
 import { useRosterContext } from './RosterContext'
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { ApiError, rosterApi, teamApi } from './api'
 import { RosterAmendments } from './RosterAmendments'
 import type {
@@ -46,12 +48,6 @@ function AvailabilityMessage({
   )
 }
 
-const publicationDate = new Intl.DateTimeFormat('en-AU', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Australia/Adelaide',
-})
-
 type LoadedWeek = { roster: RosterDetail | null; members: TeamMember[] }
 
 export function WeeklyRoster({
@@ -76,6 +72,8 @@ export function WeeklyRoster({
   const [dirty, setDirty] = useState(false)
   const editorTrigger = useRef<HTMLButtonElement | null>(null)
   const publishTrigger = useRef<HTMLButtonElement>(null)
+  const weekControls = useRef<HTMLElement>(null)
+  const weekFocus = useRef<string | null>(null)
   const restorePublicationFocus = useRef(false)
   const [reviewing, setReviewing] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
@@ -149,12 +147,25 @@ export function WeeklyRoster({
     }
   }, [editor, busy, reviewing])
 
+  useEffect(() => {
+    if ((!week && !loadError) || !weekFocus.current) return
+    if (document.activeElement === document.body) {
+      weekControls.current
+        ?.querySelector<HTMLButtonElement>(
+          `[data-week-control="${weekFocus.current}"]`,
+        )
+        ?.focus()
+    }
+    weekFocus.current = null
+  }, [week, loadError])
+
   function canDiscard() {
     return !dirty || window.confirm('Discard your unsaved roster changes?')
   }
 
-  function navigate(next: string) {
+  function navigate(next: string, control: string) {
     if (next === monday || !canDiscard()) return
+    weekFocus.current = control
     setDirty(false)
     setWeek(null)
     setLoadError('')
@@ -322,285 +333,299 @@ export function WeeklyRoster({
     }
   }
 
-  return (
-    <section
-      aria-labelledby="roster-title"
-      className="schedule-workspace space-y-4"
-    >
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id="roster-title" className="font-serif text-3xl">
-            Weekly roster
-          </h2>
-          <p className="mt-1 text-[#40564c]">
-            {yearDateFormat.format(calendarDate(monday))} –{' '}
-            {yearDateFormat.format(calendarDate(sunday))} · Adelaide time
-          </p>
-        </div>
-        {week?.roster && (
-          <p className="rounded-full bg-[#dce8dc] px-3 py-2 text-sm font-semibold text-[#244c3e]">
-            {draft ? 'Draft · Not published' : 'Published'}
-          </p>
-        )}
-        {draft && !reviewing && (
-          <button
-            className={buttonClass}
-            ref={publishTrigger}
-            disabled={busy || editor !== null}
-            onClick={() => void reviewPublication()}
-          >
-            Publish roster
-          </button>
-        )}
-      </header>
-      <div className="schedule-toolbar">
-        {week && (
-          <>
-            <label className="schedule-search">
-              <Icon name="search" />
-              <span className="sr-only">Search employees</span>
-              <input
-                type="search"
-                value={query}
-                placeholder="Search employees"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            <label className="schedule-filter">
-              <span className="sr-only">Filter by role</span>
-              <select
-                value={roleFilter}
-                onChange={(event) => setRoleFilter(event.target.value)}
-              >
-                <option value="all">All roles</option>
-                <option value="owner">Owners</option>
-                <option value="manager">Managers</option>
-                <option value="employee">Employees</option>
-              </select>
-            </label>
-          </>
-        )}
-        <nav aria-label="Roster week" className="week-controls">
-          <button
-            disabled={busy}
-            className={linkClass}
-            onClick={() => navigate(addDays(monday, -7))}
-          >
-            <Icon name="previous" />
-            <span className="sr-only">Previous week</span>
-          </button>
-          <button
-            disabled={busy}
-            className={linkClass}
-            onClick={() => navigate(currentMonday())}
-          >
-            This week
-          </button>
-          <button
-            disabled={busy}
-            className={linkClass}
-            onClick={() => navigate(addDays(monday, 7))}
-          >
-            <Icon name="next" />
-            <span className="sr-only">Next week</span>
-          </button>
-        </nav>
-      </div>
-      {!week && !loadError && <p role="status">Loading roster…</p>}
-      {loadError && (
-        <div className="space-y-2">
-          <p role="alert">{loadError}</p>
-          <button
-            className={linkClass}
-            onClick={() => {
-              setLoadError('')
-              setAttempt((current) => current + 1)
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-      {week && !week.roster && (
-        <div className="space-y-3">
-          <p>No draft for this week.</p>
-          <button
-            disabled={busy}
-            className={buttonClass}
-            onClick={() => void createDraft()}
-          >
-            {busy ? 'Opening draft…' : 'Create draft'}
-          </button>
-        </div>
-      )}
-      {feedback && (
-        <p role="status" className="font-semibold">
-          {feedback}
-        </p>
-      )}
-      {actionError && (
-        <p role="alert" className="text-[#852a24]">
-          {actionError}
-        </p>
-      )}
-      {draft && (
-        <p>
-          Only owners and managers can see this draft. Publish it when
-          assignments are ready to share.
-        </p>
-      )}
-      {roster && !draft && (
-        <p className="rounded-xl border border-[#cbd8cc] bg-white p-3">
-          Published
-          {roster.published_at
-            ? ` on ${publicationDate.format(new Date(roster.published_at))} Adelaide time`
-            : ''}
-          {roster.publisher_email ? ` by ${roster.publisher_email}` : ''}.
-          Employees can see their own assignments. Published rosters are
-          read-only in this view. Use Amend roster to make a correction.
-        </p>
-      )}
-      {roster && !draft && week && (
-        <RosterAmendments
-          key={`${roster.id}:${roster.revision ?? 1}`}
-          organisationId={organisationId}
-          roster={roster}
-          members={week.members}
-          onExpired={onExpired}
-          onDirtyChange={setDirty}
-          onChanged={(latest, message) => {
-            setWeek((current) =>
-              current?.roster?.id === latest.id
-                ? { ...current, roster: latest }
-                : current,
-            )
-            setFeedback(message)
-          }}
-        />
-      )}
-      {draft && reviewing && (
-        <section
-          aria-labelledby="publication-title"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') cancelPublication()
-          }}
-          className="space-y-3 rounded-xl border border-[#cbd8cc] bg-white p-4"
-        >
-          <ReviewHeading id="publication-title">
-            Review publication
-          </ReviewHeading>
-          <p>
-            {roster.shifts.length} assigned{' '}
-            {roster.shifts.length === 1 ? 'shift' : 'shifts'}
-          </p>
-          <p>
-            Publishing makes assigned shifts visible to employees. Published
-            rosters are read-only. Review the full week before confirming.
-          </p>
-          {roster.shifts.length === 0 && (
-            <p>Add at least one shift before publishing.</p>
-          )}
-          {warnings.length > 0 && (
+  function renderSummary({
+    amend,
+    history,
+    busy: amendmentBusy,
+  }: {
+    amend?: ReactNode
+    history?: ReactNode
+    busy?: boolean
+  } = {}) {
+    return (
+      <>
+        <div className="schedule-toolbar">
+          {week && (
             <>
-              <h4 className="font-semibold">Availability warnings</h4>
-              <ul className="space-y-2">
-                {warnings.map((shift) => (
-                  <li key={shift.id}>
-                    <p className="break-words">
-                      {shift.assigned_email} ·{' '}
-                      {dateFormat.format(calendarDate(shift.shift_date))} ·{' '}
-                      {shift.start}–{shift.end}
-                    </p>
-                    {shift.availability && (
-                      <AvailabilityMessage availability={shift.availability} />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <label className="flex items-center gap-2">
+              <label className="schedule-search">
+                <Icon name="search" />
+                <span className="sr-only">Search employees</span>
                 <input
-                  type="checkbox"
-                  checked={acknowledged}
-                  disabled={busy}
-                  onChange={(event) => setAcknowledged(event.target.checked)}
+                  type="search"
+                  value={query}
+                  placeholder="Search employees"
+                  onChange={(event) => setQuery(event.target.value)}
                 />
-                I acknowledge the availability warnings.
+              </label>
+              <label className="schedule-filter">
+                <span className="sr-only">Filter by role</span>
+                <select
+                  value={roleFilter}
+                  onChange={(event) => setRoleFilter(event.target.value)}
+                >
+                  <option value="all">All roles</option>
+                  <option value="owner">Owners</option>
+                  <option value="manager">Managers</option>
+                  <option value="employee">Employees</option>
+                </select>
               </label>
             </>
           )}
-          <div className="flex flex-wrap gap-3">
+          <nav
+            ref={weekControls}
+            aria-label="Roster week"
+            className="week-controls"
+          >
             <button
-              className={buttonClass}
-              disabled={
-                busy ||
-                !roster.shifts.length ||
-                (warnings.length > 0 && !acknowledged)
-              }
-              onClick={() => void publish()}
+              disabled={busy || amendmentBusy}
+              className="roster-control"
+              data-week-control="previous"
+              onClick={() => navigate(addDays(monday, -7), 'previous')}
             >
-              {busy ? 'Publishing…' : 'Confirm publication'}
+              <Icon name="previous" />
+              <span className="sr-only">Previous week</span>
             </button>
             <button
-              className={linkClass}
-              disabled={busy}
-              onClick={cancelPublication}
+              disabled={busy || amendmentBusy}
+              className="roster-control"
+              data-week-control="current"
+              onClick={() => navigate(currentMonday(), 'current')}
             >
-              Cancel publication
+              This week
             </button>
-            {actionError && (
+            <button
+              disabled={busy || amendmentBusy}
+              className="roster-control"
+              data-week-control="next"
+              onClick={() => navigate(addDays(monday, 7), 'next')}
+            >
+              <Icon name="next" />
+              <span className="sr-only">Next week</span>
+            </button>
+          </nav>
+          <div className="roster-primary-action">
+            {amend}
+            {draft && !reviewing && (
               <button
-                className={linkClass}
-                disabled={busy}
+                type="button"
+                className="roster-control roster-publish"
+                ref={publishTrigger}
+                disabled={busy || editor !== null}
                 onClick={() => void reviewPublication()}
               >
-                Review latest draft
+                <Icon name="publish" /> Publish roster
               </button>
             )}
           </div>
-        </section>
-      )}
-      {draft && week?.roster && editor && (
-        <ShiftEditor
-          key={editor.shift?.id ?? `${editor.memberId}:${editor.date}`}
-          editor={editor}
-          monday={monday}
-          sunday={sunday}
-          members={week.members}
-          busy={busy}
-          onSave={saveShift}
-          onChange={() => setDirty(true)}
-          onCancel={() => {
-            if (!canDiscard()) return
-            setDirty(false)
-            setEditor(null)
-            setActionError('')
-          }}
-          checkAvailability={(payload) =>
-            rosterApi.checkAvailability(
-              organisationId,
-              week.roster!.id,
-              payload,
-            )
-          }
-          onExpired={onExpired}
-        />
-      )}
-      {week?.roster?.shifts.length === 0 && <p>No shifts assigned yet.</p>}
-      {week && visibleMembers?.length === 0 && week.members.length > 0 && (
-        <p role="status">No team members match these filters.</p>
-      )}
-      {week && (visibleMembers?.length || !week.members.length) ? (
-        <RosterGrid
-          days={days}
-          members={visibleMembers ?? []}
-          shifts={roster?.shifts ?? []}
-          context={context}
-          draft={draft}
-          disabled={busy || reviewing}
-          onEdit={openEditor}
-          onDelete={(shift) => void removeShift(shift)}
-        />
-      ) : null}
+        </div>
+        {roster && <RosterStatus roster={roster} action={history} />}
+      </>
+    )
+  }
+
+  const range = `${yearDateFormat.format(calendarDate(monday))} – ${yearDateFormat.format(calendarDate(sunday))} · Adelaide time`
+
+  return (
+    <section aria-labelledby="roster-title" className="schedule-workspace">
+      <WorkspacePageHeader
+        eyebrow="Scheduling"
+        title="Weekly roster"
+        headingId="roster-title"
+        context={range}
+        contextIcon="shifts"
+      />
+      <div className="roster-body">
+        {roster && !draft && week ? (
+          <RosterAmendments
+            key={`${roster.id}:${roster.revision ?? 1}`}
+            organisationId={organisationId}
+            roster={roster}
+            members={week.members}
+            onExpired={onExpired}
+            onDirtyChange={setDirty}
+            renderSummary={renderSummary}
+            onChanged={(latest, message) => {
+              setWeek((current) =>
+                current?.roster?.id === latest.id
+                  ? { ...current, roster: latest }
+                  : current,
+              )
+              setFeedback(message)
+            }}
+          />
+        ) : (
+          renderSummary()
+        )}
+
+        {!week && !loadError && <p role="status">Loading roster…</p>}
+        {loadError && (
+          <div className="space-y-2">
+            <p role="alert">{loadError}</p>
+            <button
+              className={linkClass}
+              onClick={() => {
+                setLoadError('')
+                setAttempt((current) => current + 1)
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {week && !week.roster && (
+          <div className="roster-detail-panel space-y-3">
+            <p>No draft for this week.</p>
+            <button
+              disabled={busy}
+              className={buttonClass}
+              onClick={() => void createDraft()}
+            >
+              {busy ? 'Opening draft…' : 'Create draft'}
+            </button>
+          </div>
+        )}
+        {feedback && (
+          <p role="status" className="font-semibold">
+            {feedback}
+          </p>
+        )}
+        {actionError && (
+          <p role="alert" className="text-[#852a24]">
+            {actionError}
+          </p>
+        )}
+        {draft && reviewing && (
+          <section
+            aria-labelledby="publication-title"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') cancelPublication()
+            }}
+            className="roster-detail-panel space-y-3"
+          >
+            <ReviewHeading id="publication-title">
+              Review publication
+            </ReviewHeading>
+            <p>
+              {roster.shifts.length} assigned{' '}
+              {roster.shifts.length === 1 ? 'shift' : 'shifts'}
+            </p>
+            <p>
+              Publishing makes assigned shifts visible to employees. Published
+              rosters are read-only. Review the full week before confirming.
+            </p>
+            {roster.shifts.length === 0 && (
+              <p>Add at least one shift before publishing.</p>
+            )}
+            {warnings.length > 0 && (
+              <>
+                <h4 className="font-semibold">Availability warnings</h4>
+                <ul className="space-y-2">
+                  {warnings.map((shift) => (
+                    <li key={shift.id}>
+                      <p className="break-words">
+                        {shift.assigned_email} ·{' '}
+                        {dateFormat.format(calendarDate(shift.shift_date))} ·{' '}
+                        {shift.start}–{shift.end}
+                      </p>
+                      {shift.availability && (
+                        <AvailabilityMessage
+                          availability={shift.availability}
+                        />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={acknowledged}
+                    disabled={busy}
+                    onChange={(event) => setAcknowledged(event.target.checked)}
+                  />
+                  I acknowledge the availability warnings.
+                </label>
+              </>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <button
+                className={buttonClass}
+                disabled={
+                  busy ||
+                  !roster.shifts.length ||
+                  (warnings.length > 0 && !acknowledged)
+                }
+                onClick={() => void publish()}
+              >
+                {busy ? 'Publishing…' : 'Confirm publication'}
+              </button>
+              <button
+                className={linkClass}
+                disabled={busy}
+                onClick={cancelPublication}
+              >
+                Cancel publication
+              </button>
+              {actionError && (
+                <button
+                  className={linkClass}
+                  disabled={busy}
+                  onClick={() => void reviewPublication()}
+                >
+                  Review latest draft
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+        {draft && week?.roster && editor && (
+          <ShiftEditor
+            key={editor.shift?.id ?? `${editor.memberId}:${editor.date}`}
+            editor={editor}
+            monday={monday}
+            sunday={sunday}
+            members={week.members}
+            busy={busy}
+            onSave={saveShift}
+            onChange={() => setDirty(true)}
+            onCancel={() => {
+              if (!canDiscard()) return
+              setDirty(false)
+              setEditor(null)
+              setActionError('')
+            }}
+            checkAvailability={(payload) =>
+              rosterApi.checkAvailability(
+                organisationId,
+                week.roster!.id,
+                payload,
+              )
+            }
+            onExpired={onExpired}
+          />
+        )}
+        {week && (
+          <RosterMetrics
+            roster={week.roster}
+            memberCount={week.members.length}
+          />
+        )}
+        {week?.roster?.shifts.length === 0 && <p>No shifts assigned yet.</p>}
+        {week && visibleMembers?.length === 0 && week.members.length > 0 && (
+          <p role="status">No team members match these filters.</p>
+        )}
+        {week && (visibleMembers?.length || !week.members.length) ? (
+          <RosterGrid
+            days={days}
+            members={visibleMembers ?? []}
+            shifts={roster?.shifts ?? []}
+            context={context}
+            draft={draft}
+            disabled={busy || reviewing}
+            onEdit={openEditor}
+            onDelete={(shift) => void removeShift(shift)}
+          />
+        ) : null}
+      </div>
     </section>
   )
 }
@@ -686,7 +711,7 @@ function ShiftEditor({
   }
 
   return (
-    <section className="rounded-xl border border-[#cbd8cc] bg-white p-4">
+    <section className="roster-detail-panel">
       <h3 className="mb-3 font-serif text-2xl">
         {editor.shift ? 'Edit shift' : 'Add shift'}
       </h3>

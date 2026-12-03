@@ -144,17 +144,19 @@ export function OrganisationDashboard({
         key={key}
         type="button"
         aria-current={current ? 'page' : undefined}
-        aria-label={current && key === 'shifts' ? 'Hide my shifts' : undefined}
+        aria-label={
+          current && key === 'shifts'
+            ? 'Hide my shifts'
+            : current && key === 'roster'
+              ? 'Hide weekly roster'
+              : undefined
+        }
         aria-controls="workspace-view"
         className="workspace-nav-item"
         onClick={() => select(key)}
       >
         <Icon name={viewIcons[key]} />
-        {current && key === 'roster'
-          ? 'Hide weekly roster'
-          : current && key === 'team'
-            ? 'Hide team'
-            : text}
+        {current && key === 'team' ? 'Hide team' : text}
       </button>
     )
   }
@@ -258,7 +260,7 @@ export function OrganisationDashboard({
         tabIndex={-1}
         id="workspace-view"
         aria-label={`${label} workspace`}
-        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' ? 'workspace-content-edge' : ''}`}
+        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' || view === 'roster' ? 'workspace-content-edge' : ''}`}
       >
         {view === 'overview' && canManage && (
           <ManagerDashboard

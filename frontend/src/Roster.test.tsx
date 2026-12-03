@@ -310,8 +310,10 @@ it('requires a separate confirmation and explicit warning acknowledgement before
 it('reloads a published roster read-only with publication details', async () => {
   mockWeek(published)
   openRoster()
-  expect(await screen.findByText('Published', { exact: true })).toBeTruthy()
-  expect(screen.getByText(/by owner@example.com.*read-only/)).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: 'Published roster' }),
+  ).toBeTruthy()
+  expect(screen.getByText(/by owner@example.com/)).toBeTruthy()
   expect(screen.getByText('09:00–12:00')).toBeTruthy()
   expect(
     screen.queryByRole('button', {

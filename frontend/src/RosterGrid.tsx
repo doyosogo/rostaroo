@@ -1,3 +1,4 @@
+import { accountInitials, accountName } from './workspaceIdentity'
 import { Icon } from './Icon'
 import { useState } from 'react'
 import type { RosterShift, TeamMember } from './api'
@@ -61,16 +62,16 @@ export function RosterGrid({
 
   return (
     <section className="space-y-3" aria-labelledby="assignment-grid-title">
-      <h3 id="assignment-grid-title" className="font-serif text-2xl">
-        Assignments
-      </h3>
-      <ul aria-label="Roster legend" className="flex flex-wrap gap-2">
-        {statuses.map(([status, label]) => (
-          <li key={status} className={`schedule-status schedule-${status}`}>
-            {label}
-          </li>
-        ))}
-      </ul>
+      <header className="roster-grid-heading">
+        <h2 id="assignment-grid-title">Assignments</h2>
+        <ul aria-label="Roster legend" className="roster-legend">
+          {statuses.map(([status, label]) => (
+            <li key={status} className={`schedule-status schedule-${status}`}>
+              {label}
+            </li>
+          ))}
+        </ul>
+      </header>
       {context.loading && (
         <p role="status" className="text-sm">
           Loading availability and approved time off…
@@ -116,7 +117,8 @@ export function RosterGrid({
                   key={day}
                   data-roster-day={i === dayIndex ? 'selected' : 'other'}
                 >
-                  {weekdays[i]}{' '}
+                  <span className="sr-only">{weekdays[i]}</span>
+                  <span aria-hidden="true">{weekdays[i].slice(0, 3)}</span>{' '}
                   <time className="block font-normal" dateTime={day}>
                     {dateFormat.format(calendarDate(day))}
                   </time>
@@ -126,15 +128,8 @@ export function RosterGrid({
           </thead>
           <tbody>
             {members.map((member) => {
-              const local = member.email.split('@')[0]
-              const label = local.replace(/[._-]+/g, ' ')
-              const initials = label
-                .split(' ')
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0])
-                .join('')
-                .toUpperCase()
+              const label = accountName(member.email)
+              const initials = accountInitials(member.email)
               const submitted = availability.get(member.id)
               return (
                 <tr key={member.id}>
@@ -146,7 +141,7 @@ export function RosterGrid({
                       <div className="min-w-0">
                         <details>
                           <summary
-                            className="cursor-pointer"
+                            className="cursor-pointer capitalize"
                             aria-label={`${label}: reveal ${member.email}`}
                           >
                             {label}
@@ -178,6 +173,7 @@ export function RosterGrid({
                     return (
                       <td
                         key={day}
+                        data-assigned={cellShifts.length > 0}
                         data-roster-day={i === dayIndex ? 'selected' : 'other'}
                       >
                         {approved && (
@@ -212,19 +208,22 @@ export function RosterGrid({
                         {cellShifts.map((shift) => (
                           <div
                             key={shift.id}
-                            className={`schedule-assignment ${shift.availability === 'outside_hours' || shift.availability === 'unavailable' ? 'assignment-warning' : shift.availability === 'within_hours' ? 'assignment-available' : ''}`}
+                            className="schedule-assignment"
                             role="group"
                             aria-label={`Shift for ${target}, ${shift.start} to ${shift.end}`}
                           >
-                            <p className="font-bold tabular-nums">
-                              {shift.start}–{shift.end}
+                            <p className="schedule-hours">
+                              <Icon name="shifts" />
+                              <span>
+                                {shift.start}–{shift.end}
+                              </span>
                             </p>
                             {shift.note && (
                               <p className="text-xs">{shift.note}</p>
                             )}
                             {shift.availability &&
                               shift.availability !== 'within_hours' && (
-                                <p className="font-semibold text-[#874719]">
+                                <p className="schedule-warning">
                                   Warning:{' '}
                                   {shift.availability === 'outside_hours'
                                     ? 'Some or all of this shift falls outside available hours'

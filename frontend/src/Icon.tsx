@@ -1,4 +1,8 @@
 const paths = {
+  check: 'm5 12 4 4L19 6',
+  history: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
+  edit: 'm4 16 11-11 4 4L8 20H4z M13 7l4 4 M11 20h9',
+  publish: 'm21 12-18-8 4 8-4 8z M7 12h14',
   cup: 'M4 7h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z M17 8h2a2 2 0 0 1 0 4h-2 M2 21h18 M9 2v2 M13 2v2',
   store:
     'M4 11v10h16V11 M3 11l2-6h14l2 6 M3 11c0 3 4 3 4 0 0 3 5 3 5 0 0 3 5 3 5 0 0 3 4 3 4 0 M10 21v-5h4v5',

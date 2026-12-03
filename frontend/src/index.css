@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import './dashboard.css';
 @import './my-shifts.css';
+@import './weekly-roster.css';
 
 @theme {
   --font-serif: Georgia, Cambria, 'Times New Roman', serif;
@@ -28,125 +29,6 @@ select,
 textarea {
   max-inline-size: 100%;
   min-inline-size: 0;
-}
-
-.schedule-scroll {
-  overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: var(--surface);
-}
-
-.schedule-table {
-  width: 100%;
-  min-width: 68rem;
-  table-layout: fixed;
-  text-align: left;
-  font-size: 0.8125rem;
-}
-
-.schedule-table :is(th, td) {
-  padding: 0.55rem;
-  vertical-align: top;
-  border-bottom: 1px solid var(--line);
-  border-right: 1px solid var(--line);
-}
-
-.schedule-table thead th {
-  background: #e4ede2;
-}
-
-.schedule-table .schedule-person {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  width: 10rem;
-  background: #f2f5ee;
-}
-
-.schedule-avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 1.6rem;
-  height: 1.6rem;
-  border-radius: 50%;
-  background: #dce8dc;
-  color: var(--forest);
-  font-size: 0.68rem;
-}
-
-.schedule-status {
-  display: inline-block;
-  margin-bottom: 0.25rem;
-  padding: 0.2rem 0.4rem;
-  border-radius: 0.35rem;
-  font-size: 0.75rem;
-}
-
-.schedule-shift,
-.schedule-assignment {
-  background: #e0edf7;
-  color: #173a53;
-}
-.schedule-available {
-  background: #e4f1e2;
-  color: #244c3e;
-}
-.schedule-unavailable {
-  background: #f8e5e5;
-  color: #752c35;
-}
-.schedule-leave {
-  background: #eee6fa;
-  color: #4c3269;
-}
-.schedule-unknown {
-  background: #efeeea;
-  color: #4b4c47;
-}
-
-.schedule-assignment {
-  margin-block: 0.3rem;
-  border-left: 2px solid #557d9b;
-  border-radius: 0.25rem;
-  padding: 0.35rem 0.45rem;
-}
-
-.schedule-action {
-  min-height: 2rem;
-  text-decoration: underline;
-  font-weight: 600;
-}
-
-.roster-day-picker {
-  display: none;
-}
-
-@media (width < 48rem) {
-  .roster-day-picker {
-    display: grid;
-    gap: 0.25rem;
-  }
-  .roster-day-picker select {
-    padding: 0.55rem;
-    border: 1px solid var(--line);
-    border-radius: 0.5rem;
-    background: var(--surface);
-  }
-  .schedule-table {
-    min-width: 0;
-  }
-  .schedule-table .schedule-person {
-    width: 40%;
-    position: static;
-  }
-  .schedule-table [data-roster-day='other'] {
-    display: none;
-  }
-  .schedule-action {
-    min-height: 2.75rem;
-  }
 }
 
 .workspace-card {
@@ -401,80 +283,6 @@ body {
   box-shadow: 0 2px 12px #14272008;
 }
 
-.workspace-content > .schedule-workspace {
-  background: transparent;
-  box-shadow: none;
-}
-
-.schedule-toolbar,
-.week-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.schedule-toolbar > label,
-.week-controls > button {
-  display: inline-flex;
-  min-height: 2.5rem;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.42rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 0.82rem;
-  text-decoration: none;
-}
-
-.schedule-search input {
-  width: min(12rem, 48vw);
-}
-.schedule-table {
-  min-width: 62rem;
-}
-.schedule-table thead th {
-  background: #f4f5f4;
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.025em;
-  text-transform: uppercase;
-}
-.schedule-table .schedule-person {
-  background: var(--surface);
-}
-.schedule-assignment {
-  border: 0;
-  border-radius: 0.85rem;
-  background: #e7f6f3;
-  color: #1b4249;
-}
-.schedule-assignment.assignment-available {
-  background: #eaf7ee;
-  color: #1a4d32;
-}
-.schedule-assignment.assignment-warning {
-  background: #fbf4d8;
-  color: #574219;
-}
-.schedule-add {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  min-height: 2rem;
-  margin-top: 0.3rem;
-  border-radius: 999px;
-  background: #f0f1f0;
-  color: var(--muted);
-}
-.schedule-add:hover {
-  background: var(--mint);
-}
-.schedule-add:disabled {
-  opacity: 0.45;
-}
-
 .featured-shift {
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -596,14 +404,5 @@ body {
   }
   .workspace-content {
     padding: 0.85rem;
-  }
-  .schedule-table {
-    min-width: 0;
-  }
-  .schedule-add {
-    min-height: 2.75rem;
-  }
-  .week-controls > button {
-    min-height: 2.75rem;
   }
 }

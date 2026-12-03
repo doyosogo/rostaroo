@@ -106,7 +106,7 @@ it('maps multiple shifts to the same employee and date while showing availabilit
 
   expect(await within(workerMonday).findByText('08:00–10:00')).toBeTruthy()
   expect(
-    within(workerMonday).getByText('13:00–15:00', { selector: 'p' }),
+    within(workerMonday).getByRole('group', { name: /13:00 to 15:00/ }),
   ).toBeTruthy()
   expect(await within(workerMonday).findByText('Available')).toBeTruthy()
   expect(
@@ -155,7 +155,19 @@ it('keeps published grid cells read-only and exposes the amendment and history c
     }),
   ).toBeNull()
   expect(screen.getByRole('button', { name: 'Amend roster' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Change history' })).toBeTruthy()
+  const status = within(screen.getByRole('region', { name: 'Roster status' }))
+  expect(status.getByRole('heading', { name: 'Published roster' })).toBeTruthy()
+  expect(status.getByRole('button', { name: 'Change history' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Amend roster' }))
+  expect(
+    screen.getByRole('heading', { name: 'Preparing an amendment' }),
+  ).toBeTruthy()
+  expect(status.getByText('Published revision 1')).toBeTruthy()
+  expect(
+    within(table).queryByRole('button', {
+      name: /Add shift|Edit shift|Delete shift/,
+    }),
+  ).toBeNull()
 })
 
 it('filters real roster rows by employee search and role while preserving the selected week', async () => {
@@ -177,4 +189,34 @@ it('filters real roster rows by employee search and role while preserving the se
   expect(
     screen.getByRole('columnheader', { name: /Monday.*7 Jan/ }),
   ).toBeTruthy()
+})
+
+it('reports whole-week totals independently of filters and does not invent a conflict count', async () => {
+  show('draft')
+  const totals = await screen.findByLabelText('Weekly roster totals')
+  const metrics = within(totals)
+  expect(metrics.getByText('Team members').parentElement?.textContent).toBe(
+    'Team members2',
+  )
+  expect(metrics.getByText('Total scheduled').parentElement?.textContent).toBe(
+    'Total scheduled4 h',
+  )
+  expect(metrics.getByText('Shifts').parentElement?.textContent).toBe('Shifts2')
+  expect(metrics.getByText('Conflicts').parentElement?.textContent).toBe(
+    'ConflictsUnavailable',
+  )
+  expect(
+    screen.getByRole('heading', { name: 'Draft · Not published' }),
+  ).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Publish roster' })).toBeTruthy()
+  fireEvent.change(
+    screen.getByRole('searchbox', { name: 'Search employees' }),
+    { target: { value: 'other' } },
+  )
+  expect(
+    within(screen.getByRole('table')).getAllByRole('rowheader'),
+  ).toHaveLength(1)
+  expect(metrics.getByText('Total scheduled').parentElement?.textContent).toBe(
+    'Total scheduled4 h',
+  )
 })
