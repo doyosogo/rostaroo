@@ -1,3 +1,4 @@
+import { WorkspacePageHeader } from './WorkspacePageHeader'
 import { useEffect, useState } from 'react'
 import { ApiError, rosterApi, shiftChangeApi, teamApi, timeOffApi } from './api'
 import type {
@@ -294,19 +295,11 @@ export function ManagerDashboard({
 
   return (
     <div className="manager-dashboard">
-      <header className="dashboard-header">
-        <div className="dashboard-heading">
-          <p>Manager dashboard</p>
-          <h1>{name}</h1>
-          {location && (
-            <div className="dashboard-location">
-              <Icon name="pin" />
-              {location}
-            </div>
-          )}
-        </div>
-        <div className="dashboard-hero" aria-hidden="true" />
-      </header>
+      <WorkspacePageHeader
+        eyebrow="Manager dashboard"
+        title={name}
+        context={location}
+      />
       <div className="dashboard-body">
         <div
           className="dashboard-grid dashboard-quick-actions"

@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './dashboard.css';
+@import './my-shifts.css';
 
 @theme {
   --font-serif: Georgia, Cambria, 'Times New Roman', serif;
@@ -201,6 +202,8 @@ body {
   --pending-ink: #714700;
   --scheduled-surface: #e8f5e9;
   --scheduled-ink: #176032;
+  --scheduled-line: #d1e6d4;
+  --scheduled-accent: #c6e5cb;
   --review-surface: #eee5f3;
   --review-ink: #4a2c69;
   --neutral-tint: #f7efdf;
@@ -472,31 +475,6 @@ body {
   opacity: 0.45;
 }
 
-.rota-view {
-  border-radius: 1rem;
-  padding: 1rem;
-}
-.rota-segments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
-  border: 1px solid var(--line);
-  border-radius: 0.8rem;
-  padding: 0.2rem;
-}
-.rota-segments button {
-  flex: 1 1 auto;
-  min-height: 2.75rem;
-  border-radius: 0.6rem;
-  padding: 0.3rem 0.55rem;
-  font-weight: 600;
-  font-size: 0.8rem;
-}
-.rota-segments [aria-pressed='true'] {
-  background: var(--mint);
-  color: var(--forest);
-}
-
 .featured-shift {
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -519,51 +497,6 @@ body {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.rota-week-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem 1.25rem;
-  border-block: 1px solid var(--line);
-  padding: 0.65rem 0;
-  color: var(--forest);
-}
-.rota-days {
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-}
-.rota-day {
-  display: grid;
-  grid-template-columns: minmax(5rem, 33%) 1fr;
-  gap: 0 0.75rem;
-  padding: 0.65rem;
-}
-.rota-day + .rota-day {
-  border-top: 1px solid var(--line);
-}
-.rota-day time {
-  display: block;
-  font-weight: 400;
-  font-size: 0.78rem;
-}
-.rota-day ul:empty {
-  display: none;
-}
-.rota-no-shift {
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-.rota-calendar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
-  gap: 0.35rem;
-  padding: 0.35rem;
-}
-.rota-calendar .rota-day {
-  display: block;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-}
-
 @media (width < 48rem) {
   html {
     scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));

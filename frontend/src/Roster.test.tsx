@@ -379,11 +379,12 @@ it('loads personal published shifts, then navigates to a week with no assignment
   vi.stubGlobal('fetch', fetchMock)
   openMyShifts()
   expect(screen.getByRole('status').textContent).toBe('Loading your shifts…')
-  expect(await screen.findByText('Synthetic opening duty')).toBeTruthy()
-  expect(
-    screen.getByRole('heading', { name: /Monday 7 Jan 2030/ }),
-  ).toBeTruthy()
-  expect(screen.getByText('09:00–12:00')).toBeTruthy()
+  const days = within(
+    await screen.findByRole('list', { name: 'Published assignments by day' }),
+  )
+  expect(days.getByText('Synthetic opening duty')).toBeTruthy()
+  expect(days.getByRole('heading', { name: /Mon, 7 Jan/ })).toBeTruthy()
+  expect(days.getByText('09:00–12:00')).toBeTruthy()
   expect(
     screen.queryByRole('button', { name: /Weekly roster|Publish roster/ }),
   ).toBeNull()
@@ -585,13 +586,21 @@ it('refreshes the personal schedule and renders a removed assignment in personal
       ),
   )
   openMyShifts()
-  expect(await screen.findByText('09:00–12:00')).toBeTruthy()
+  const days = within(
+    await screen.findByRole('list', { name: 'Published assignments by day' }),
+  )
+  expect(days.getByText('09:00–12:00')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Amend roster' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Refresh shifts' }))
   expect(
     await screen.findByText('No published shifts assigned to you this week.'),
   ).toBeTruthy()
   expect(screen.getByText('Assignment removed')).toBeTruthy()
+  expect(
+    within(
+      screen.getByRole('region', { name: 'Roster publication' }),
+    ).getByText('Published'),
+  ).toBeTruthy()
   expect(
     screen.getByText('Your published schedule changed this week.'),
   ).toBeTruthy()

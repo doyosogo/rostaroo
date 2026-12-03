@@ -1,35 +1,215 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { ApiError, fetchMyShifts } from './api'
+import type { PersonalSchedule, PersonalShift } from './api'
+import { errorMessage, linkClass } from './Forms'
 import { Icon } from './Icon'
+import { AssignmentDetails } from './RosterAmendments'
+import {
+  addDays,
+  calendarDate,
+  currentMonday,
+  dateFormat,
+  mondayOf,
+  weekdays,
+  yearDateFormat,
+} from './rosterDates'
+import { PersonalShiftChanges } from './ShiftChanges'
 import {
   durationLabel,
   relativeDay,
   shiftMinutes,
   upcomingShift,
 } from './shiftPresentation'
-import { useEffect, useState } from 'react'
-import { ApiError, fetchMyShifts } from './api'
-import { PersonalShiftChanges } from './ShiftChanges'
-import { AssignmentDetails } from './RosterAmendments'
-import type { PersonalSchedule } from './api'
-import { errorMessage, linkClass } from './Forms'
-import {
-  addDays,
-  calendarDate,
-  currentMonday,
-  weekdays,
-  yearDateFormat,
-} from './rosterDates'
+import { WorkspacePageHeader } from './WorkspacePageHeader'
+
+const fullDate = new Intl.DateTimeFormat('en-AU', {
+  dateStyle: 'full',
+  timeZone: 'UTC',
+})
+
+const views = [
+  { key: 'list', label: 'My shifts list' },
+  { key: 'calendar', label: 'Calendar' },
+] as const
+type Layout = (typeof views)[number]['key']
+
+function ShiftHours({ shift }: { shift: PersonalShift }) {
+  return (
+    <>
+      <strong>
+        {shift.start}–{shift.end}
+      </strong>
+      {' · '}
+      {durationLabel(shiftMinutes(shift.start, shift.end))}
+    </>
+  )
+}
+
+function ShiftSummary({
+  schedule,
+  monday,
+  now,
+}: {
+  schedule: PersonalSchedule
+  monday: string
+  now: Date
+}) {
+  const featured = upcomingShift(schedule.shifts, now)
+  const relative = featured && relativeDay(featured.shift_date, now)
+  const total = schedule.shifts.reduce(
+    (minutes, shift) => minutes + shiftMinutes(shift.start, shift.end),
+    0,
+  )
+  const confirmed =
+    schedule.shifts.length > 0 || Boolean(schedule.history?.length)
+  const sunday = addDays(monday, 6)
+  const shortRange =
+    monday.slice(0, 4) === sunday.slice(0, 4) ? dateFormat : yearDateFormat
+
+  return (
+    <div className="shifts-summary">
+      <section
+        className="shifts-next"
+        aria-label="Next published shift in selected week"
+      >
+        <Icon name="shifts" />
+        <div>
+          <h2>Next shift</h2>
+          {featured ? (
+            <>
+              <time className="shifts-next-date" dateTime={featured.shift_date}>
+                {fullDate.format(calendarDate(featured.shift_date))}
+              </time>
+              <div className="shifts-next-details">
+                <p>
+                  <Icon name="availability" />
+                  <span>
+                    <ShiftHours shift={featured} />
+                    {relative && ` · ${relative}`}
+                  </span>
+                </p>
+                {featured.note && (
+                  <p>
+                    <Icon name="cup" />
+                    <span>{featured.note}</span>
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="shifts-next-empty">
+              No upcoming published shifts in the selected week.
+            </p>
+          )}
+        </div>
+      </section>
+      <section className="shifts-metric" aria-label="Weekly scheduled hours">
+        <span className="dashboard-icon" data-tone="pending">
+          <Icon name="availability" />
+        </span>
+        <div>
+          <h2>
+            {monday === currentMonday(now) ? 'This week' : 'Selected week'}
+          </h2>
+          <strong className="shifts-total">{durationLabel(total)}</strong>
+          <p>
+            {schedule.shifts.length} scheduled{' '}
+            {schedule.shifts.length === 1 ? 'shift' : 'shifts'}
+          </p>
+        </div>
+      </section>
+      <section className="shifts-metric" aria-label="Roster publication">
+        <span
+          className="dashboard-icon"
+          data-tone={confirmed ? 'scheduled' : 'neutral'}
+        >
+          <Icon name="shifts" />
+        </span>
+        <div>
+          <h2>{confirmed ? 'Published roster' : 'Roster publication'}</h2>
+          <strong className="shifts-range">
+            {shortRange.format(calendarDate(monday))} –{' '}
+            {shortRange.format(calendarDate(sunday))}
+          </strong>
+          <span
+            className="dashboard-status"
+            data-tone={confirmed ? 'scheduled' : 'neutral'}
+          >
+            {confirmed ? 'Published' : 'Publication unconfirmed'}
+          </span>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function ShiftDays({
+  shifts,
+  monday,
+  layout,
+}: {
+  shifts: PersonalShift[]
+  monday: string
+  layout: Layout
+}) {
+  return (
+    <ol
+      className={`shifts-days ${layout === 'calendar' ? 'shifts-calendar' : ''}`}
+      aria-label="Published assignments by day"
+    >
+      {weekdays.map((weekday, index) => {
+        const day = addDays(monday, index)
+        const assigned = shifts.filter((shift) => shift.shift_date === day)
+        return (
+          <li
+            key={day}
+            className="shifts-day"
+            data-assigned={assigned.length > 0}
+          >
+            <h3>
+              <time dateTime={day}>
+                <abbr title={weekday}>{weekday.slice(0, 3)}</abbr>,{' '}
+                {dateFormat.format(calendarDate(day))}
+              </time>
+            </h3>
+            {assigned.length === 0 ? (
+              <p className="shifts-no-shift">
+                <span aria-hidden="true">—</span> No shift
+              </p>
+            ) : (
+              <ul className="shifts-assignments">
+                {assigned.map((shift) => (
+                  <li key={shift.id}>
+                    <Icon name="shifts" />
+                    <p>
+                      <ShiftHours shift={shift} />
+                    </p>
+                    {shift.note && <p className="shifts-note">{shift.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
 
 export function MyShifts({
   organisationId,
   onExpired,
   showRequestsInitially = false,
   workplace,
+  location,
   onAvailability,
 }: {
   organisationId: string
   onExpired: () => void
   showRequestsInitially?: boolean
   workplace?: string
+  location?: string
   onAvailability?: () => void
 }) {
   const [showRequests, setShowRequests] = useState(showRequestsInitially)
@@ -37,14 +217,11 @@ export function MyShifts({
   const [schedule, setSchedule] = useState<PersonalSchedule | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [layout, setLayout] = useState<'list' | 'calendar'>('list')
+  const [layout, setLayout] = useState<Layout>('list')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const picker = useRef<HTMLButtonElement>(null)
+  const ids = useId()
   const now = new Date()
-  const featured = schedule ? upcomingShift(schedule.shifts, now) : undefined
-  const totalMinutes =
-    schedule?.shifts.reduce(
-      (total, shift) => total + shiftMinutes(shift.start, shift.end),
-      0,
-    ) ?? 0
 
   useEffect(() => {
     const controller = new AbortController()
@@ -73,205 +250,231 @@ export function MyShifts({
     setAttempt((current) => current + 1)
   }
 
+  function selectTab(event: KeyboardEvent<HTMLDivElement>) {
+    let next: Layout
+    if (event.key === 'Home') next = 'list'
+    else if (event.key === 'End') next = 'calendar'
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      next = layout === 'list' ? 'calendar' : 'list'
+    } else return
+    event.preventDefault()
+    setLayout(next)
+    event.currentTarget
+      .querySelector<HTMLButtonElement>(`[data-layout="${next}"]`)
+      ?.focus()
+  }
+
+  const requestsToggle = (
+    <button
+      type="button"
+      className={linkClass}
+      aria-expanded={showRequests}
+      aria-controls={`${ids}-requests`}
+      onClick={() => setShowRequests(!showRequests)}
+    >
+      My shift requests
+    </button>
+  )
+  const requestsPanel = (
+    <div id={`${ids}-requests`} hidden={!showRequests}>
+      {showRequests && (
+        <PersonalShiftChanges
+          key={monday}
+          organisationId={organisationId}
+          onExpired={onExpired}
+          shifts={schedule?.shifts ?? []}
+        />
+      )}
+    </div>
+  )
+
   return (
-    <section aria-labelledby="my-shifts-title" className="rota-view space-y-4">
-      <h2 id="my-shifts-title" className="font-serif text-3xl">
-        My shifts
-      </h2>
-      {workplace && <p className="workspace-location">{workplace}</p>}
-      <div className="rota-segments" role="group" aria-label="Rota layout">
-        <button
-          type="button"
-          aria-pressed={layout === 'list'}
-          onClick={() => setLayout('list')}
-        >
-          My shifts list
-        </button>
-        <button
-          type="button"
-          aria-pressed={layout === 'calendar'}
-          onClick={() => setLayout('calendar')}
-        >
-          Calendar
-        </button>
-        {onAvailability && (
-          <button type="button" onClick={onAvailability}>
-            Availability editor
-          </button>
-        )}
-      </div>
-      <p className="text-[#40564c]">
-        {yearDateFormat.format(calendarDate(monday))} –{' '}
-        {yearDateFormat.format(calendarDate(addDays(monday, 6)))} · Adelaide
-        time
-      </p>
-      <nav aria-label="My shifts week" className="week-controls">
-        <button
-          className={linkClass}
-          onClick={() => navigate(addDays(monday, -7))}
-        >
-          <Icon name="previous" />
-          <span className="sr-only">Previous week</span>
-        </button>
-        <button className={linkClass} onClick={() => navigate(currentMonday())}>
-          This week
-        </button>
-        <button
-          className={linkClass}
-          onClick={() => navigate(addDays(monday, 7))}
-        >
-          <Icon name="next" />
-          <span className="sr-only">Next week</span>
-        </button>
-        {schedule && (
-          <button className={linkClass} onClick={reload}>
-            Refresh shifts
-          </button>
-        )}
-      </nav>
-      <button
-        className={linkClass}
-        aria-expanded={showRequests}
-        aria-controls="personal-shift-requests"
-        onClick={() => setShowRequests(!showRequests)}
-      >
-        My shift requests
-      </button>
-      <div id="personal-shift-requests" hidden={!showRequests}>
-        {showRequests && (
-          <PersonalShiftChanges
-            key={monday}
-            organisationId={organisationId}
-            onExpired={onExpired}
-            shifts={schedule?.shifts ?? []}
-          />
-        )}
-      </div>
-      {!schedule && !error && <p role="status">Loading your shifts…</p>}
-      {error && (
-        <div className="space-y-2">
-          <p role="alert">Unable to load your shifts. {error}</p>
-          <button className={linkClass} onClick={reload}>
-            Try again
-          </button>
-        </div>
-      )}
-      {schedule?.shifts.length === 0 && (
-        <p>No published shifts assigned to you this week.</p>
-      )}
-      {featured && (
-        <section
-          className="featured-shift"
-          aria-label="Next published shift in selected week"
-        >
-          <p className="featured-label">
-            <Icon name="shifts" /> Next shift in this week
-          </p>
-          <p>
-            {relativeDay(featured.shift_date, now) ??
-              weekdays[
-                (calendarDate(featured.shift_date).getUTCDay() + 6) % 7
-              ]}{' '}
-            · {yearDateFormat.format(calendarDate(featured.shift_date))}
-          </p>
-          <p className="featured-hours">
-            {featured.start}–{featured.end}
-          </p>
-          <p>
-            {durationLabel(shiftMinutes(featured.start, featured.end))} ·
-            Adelaide local time
-          </p>
-          {featured.note && <p>{featured.note}</p>}
-        </section>
-      )}
-      {schedule && (
-        <div className="rota-week-summary">
-          <span>
-            <strong>{durationLabel(totalMinutes)}</strong> scheduled
-          </span>
-          <span>
-            <strong>{schedule.shifts.length}</strong> published{' '}
-            {schedule.shifts.length === 1 ? 'shift' : 'shifts'}
-          </span>
-        </div>
-      )}
-      {schedule && (
-        <ol
-          className={
-            layout === 'calendar' ? 'rota-days rota-calendar' : 'rota-days'
-          }
-          aria-label="Published assignments by day"
-        >
-          {weekdays.map((weekday, index) => {
-            const day = addDays(monday, index)
-            const shifts = schedule.shifts.filter(
-              (shift) => shift.shift_date === day,
-            )
-            return (
-              <li key={day} className="rota-day">
-                <h3 className="font-semibold">
-                  {weekday}{' '}
-                  <time dateTime={day}>
-                    {yearDateFormat.format(calendarDate(day))}
-                  </time>
-                </h3>
-                {!shifts.length && <p className="rota-no-shift">No shift</p>}
-                <ul className="divide-y divide-[#cbd8cc]">
-                  {shifts
-                    .filter((shift) => shift.id !== featured?.id)
-                    .map((shift) => (
-                      <li key={shift.id} className="py-2">
-                        <p className="font-semibold">
-                          {shift.start}–{shift.end}
-                        </p>
-                        {shift.note && (
-                          <p className="break-words">{shift.note}</p>
-                        )}
-                      </li>
-                    ))}
-                </ul>
-                {shifts.some((shift) => shift.id === featured?.id) && (
-                  <p className="rota-no-shift">Next shift shown above</p>
-                )}
-              </li>
-            )
-          })}
-        </ol>
-      )}
-      {!!schedule?.history?.length && (
-        <section aria-labelledby="personal-changes" className="space-y-3">
-          <h3 id="personal-changes" className="font-serif text-2xl">
-            My schedule changes
-          </h3>
-          <p>Your published schedule changed this week.</p>
-          <ol className="space-y-2">
-            {schedule.history.map((entry) => (
-              <li
-                key={entry.revision}
-                className="space-y-1 rounded-xl border border-[#cbd8cc] bg-white p-3"
+    <section aria-labelledby={`${ids}-title`} className="shifts-page">
+      <WorkspacePageHeader
+        eyebrow="My shifts"
+        title="My shifts"
+        headingId={`${ids}-title`}
+        context={[workplace, location].filter(Boolean).join(' · ')}
+      />
+      <div className="shifts-body">
+        <div className="shifts-segments">
+          <div role="tablist" aria-label="Rota layout" onKeyDown={selectTab}>
+            {views.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                id={`${ids}-${key}`}
+                role="tab"
+                data-layout={key}
+                aria-selected={layout === key}
+                aria-controls={`${ids}-panel`}
+                tabIndex={layout === key ? 0 : -1}
+                onClick={() => setLayout(key)}
               >
-                <p className="font-semibold">
-                  {!entry.before
-                    ? 'Assignment added'
-                    : !entry.after
-                      ? 'Assignment removed'
-                      : 'Assignment updated'}
-                </p>
-                {entry.before && (
-                  <div>
-                    Before · <AssignmentDetails value={entry.before} />
-                  </div>
-                )}
-                {entry.after && (
-                  <div>
-                    After · <AssignmentDetails value={entry.after} />
-                  </div>
-                )}
-              </li>
+                <Icon name="shifts" /> {label}
+              </button>
             ))}
-          </ol>
-        </section>
-      )}
+          </div>
+          {onAvailability && (
+            <button type="button" onClick={onAvailability}>
+              <Icon name="cover" /> Availability editor
+            </button>
+          )}
+        </div>
+        <div className="shifts-toolbar">
+          <p className="shifts-week-label">
+            {yearDateFormat.format(calendarDate(monday))} –{' '}
+            {yearDateFormat.format(calendarDate(addDays(monday, 6)))} · Adelaide
+            time
+          </p>
+          <nav aria-label="My shifts week" className="shifts-week-controls">
+            <button
+              type="button"
+              aria-label="Previous week"
+              onClick={() => navigate(addDays(monday, -7))}
+            >
+              <Icon name="previous" />
+            </button>
+            <button type="button" onClick={() => navigate(currentMonday())}>
+              This week
+            </button>
+            <button
+              type="button"
+              aria-label="Next week"
+              onClick={() => navigate(addDays(monday, 7))}
+            >
+              <Icon name="next" />
+            </button>
+            <button
+              type="button"
+              ref={picker}
+              aria-expanded={pickerOpen}
+              aria-controls={`${ids}-picker`}
+              onClick={() => setPickerOpen(!pickerOpen)}
+            >
+              <Icon name="shifts" /> Select week
+            </button>
+          </nav>
+          <form
+            id={`${ids}-picker`}
+            hidden={!pickerOpen}
+            className="shifts-week-picker"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const value = new FormData(event.currentTarget).get('week-date')
+              if (
+                typeof value !== 'string' ||
+                !/^\d{4}-\d{2}-\d{2}$/u.test(value)
+              )
+                return
+              navigate(mondayOf(value))
+              setPickerOpen(false)
+              picker.current?.focus()
+            }}
+          >
+            <label>
+              Choose a date in the week
+              <input
+                type="date"
+                name="week-date"
+                key={monday}
+                defaultValue={monday}
+                required
+              />
+            </label>
+            <button type="submit">Go to week</button>
+          </form>
+        </div>
+        {showRequestsInitially && (
+          <>
+            <div className="shifts-tools">{requestsToggle}</div>
+            {requestsPanel}
+          </>
+        )}
+        <div
+          role="tabpanel"
+          id={`${ids}-panel`}
+          aria-labelledby={`${ids}-${layout}`}
+          tabIndex={0}
+          className="shifts-panel"
+        >
+          {!schedule && !error && <p role="status">Loading your shifts…</p>}
+          {error && (
+            <div className="space-y-2">
+              <p role="alert">Unable to load your shifts. {error}</p>
+              <button type="button" className={linkClass} onClick={reload}>
+                Try again
+              </button>
+            </div>
+          )}
+          {schedule && (
+            <>
+              <ShiftSummary schedule={schedule} monday={monday} now={now} />
+              <section
+                aria-labelledby={`${ids}-days`}
+                className="shifts-assignments-panel"
+              >
+                <h2 id={`${ids}-days`}>
+                  {monday === currentMonday(now)
+                    ? 'Your shifts this week'
+                    : 'Your shifts in the selected week'}
+                </h2>
+                {schedule.shifts.length === 0 && (
+                  <p>No published shifts assigned to you this week.</p>
+                )}
+                <ShiftDays
+                  shifts={schedule.shifts}
+                  monday={monday}
+                  layout={layout}
+                />
+              </section>
+            </>
+          )}
+        </div>
+        <div className="shifts-tools">
+          {!showRequestsInitially && requestsToggle}
+          {schedule && (
+            <button type="button" className={linkClass} onClick={reload}>
+              Refresh shifts
+            </button>
+          )}
+        </div>
+        {!showRequestsInitially && requestsPanel}
+        {!!schedule?.history?.length && (
+          <section aria-labelledby="personal-changes" className="space-y-3">
+            <h2 id="personal-changes" className="font-serif text-2xl">
+              My schedule changes
+            </h2>
+            <p>Your published schedule changed this week.</p>
+            <ol className="space-y-2">
+              {schedule.history.map((entry) => (
+                <li
+                  key={entry.revision}
+                  className="space-y-1 rounded-xl border border-[#cbd8cc] bg-white p-3"
+                >
+                  <p className="font-semibold">
+                    {!entry.before
+                      ? 'Assignment added'
+                      : !entry.after
+                        ? 'Assignment removed'
+                        : 'Assignment updated'}
+                  </p>
+                  {entry.before && (
+                    <div>
+                      Before · <AssignmentDetails value={entry.before} />
+                    </div>
+                  )}
+                  {entry.after && (
+                    <div>
+                      After · <AssignmentDetails value={entry.after} />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
     </section>
   )
 }

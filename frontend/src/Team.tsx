@@ -144,6 +144,7 @@ export function OrganisationDashboard({
         key={key}
         type="button"
         aria-current={current ? 'page' : undefined}
+        aria-label={current && key === 'shifts' ? 'Hide my shifts' : undefined}
         aria-controls="workspace-view"
         className="workspace-nav-item"
         onClick={() => select(key)}
@@ -153,9 +154,7 @@ export function OrganisationDashboard({
           ? 'Hide weekly roster'
           : current && key === 'team'
             ? 'Hide team'
-            : current && key === 'shifts'
-              ? 'Hide my shifts'
-              : text}
+            : text}
       </button>
     )
   }
@@ -259,7 +258,7 @@ export function OrganisationDashboard({
         tabIndex={-1}
         id="workspace-view"
         aria-label={`${label} workspace`}
-        className={`workspace-content ${view === 'overview' && canManage ? 'workspace-content-dashboard' : ''}`}
+        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' ? 'workspace-content-edge' : ''}`}
       >
         {view === 'overview' && canManage && (
           <ManagerDashboard
@@ -325,6 +324,9 @@ export function OrganisationDashboard({
             key={view}
             {...props}
             workplace={organisation.name}
+            location={[organisation.suburb.trim(), organisation.state.trim()]
+              .filter(Boolean)
+              .join(', ')}
             onAvailability={() => select('availability')}
             showRequestsInitially={view === 'personal-shift-changes'}
           />

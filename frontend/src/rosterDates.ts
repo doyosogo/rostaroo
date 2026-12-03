@@ -42,6 +42,9 @@ export function adelaideDay(now = new Date()) {
 }
 
 export function currentMonday(now = new Date()) {
-  const today = adelaideDay(now)
-  return addDays(today, -((calendarDate(today).getUTCDay() + 6) % 7))
+  return mondayOf(adelaideDay(now))
+}
+
+export function mondayOf(day: string) {
+  return addDays(day, -((calendarDate(day).getUTCDay() + 6) % 7))
 }
