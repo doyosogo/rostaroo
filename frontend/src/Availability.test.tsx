@@ -197,12 +197,60 @@ it.each(['owner', 'manager'] as const)(
     vi.stubGlobal('fetch', fetchMock)
     dashboard(role)
     fireEvent.click(screen.getByRole('button', { name: 'Team availability' }))
-    expect(await screen.findByText(/manager · Not submitted/)).toBeTruthy()
-    fireEvent.click(screen.getByText(/employee · Submitted/))
-    expect(screen.getByText('09:00–24:00')).toBeTruthy()
-    expect(screen.getAllByText('Unavailable')).toHaveLength(6)
+    const grid = within(
+      await screen.findByRole('table', { name: 'Weekly availability' }),
+    )
+    expect(grid.getAllByRole('columnheader')).toHaveLength(8)
+    const first = within(
+      grid.getByRole('rowheader', { name: /first@example.com/ }).closest('tr')!,
+    )
+    const second = within(
+      grid
+        .getByRole('rowheader', { name: /second@example.com/ })
+        .closest('tr')!,
+    )
+    expect(first.getByText('employee')).toBeTruthy()
+    expect(second.getByText('manager')).toBeTruthy()
+    expect(first.getByText('09:00–24:00')).toBeTruthy()
+    expect(first.getAllByText('Unavailable')).toHaveLength(6)
+    expect(second.getAllByText('Not submitted')).toHaveLength(7)
+    expect(second.queryByText('Unavailable')).toBeNull()
+    const overview = within(screen.getByLabelText('Availability overview'))
+    expect(
+      overview.getByText('Submitted availability').parentElement?.textContent,
+    ).toBe('Submitted availability1')
+    expect(
+      overview.getByText('Missing submissions').parentElement?.textContent,
+    ).toBe('Missing submissions1')
+    fireEvent.change(screen.getByLabelText('Availability day'), {
+      target: { value: '1' },
+    })
+    expect(first.getAllByRole('cell')[1].getAttribute('data-roster-day')).toBe(
+      'selected',
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(
       screen.queryByRole('button', { name: 'Save availability' }),
     ).toBeNull()
   },
 )
+
+it('retries the manager availability request and distinguishes an empty team from an error', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(response(500, {}))
+    .mockResolvedValueOnce(response(200, []))
+  vi.stubGlobal('fetch', fetchMock)
+  dashboard('manager')
+  fireEvent.click(screen.getByRole('button', { name: 'Team availability' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Something went wrong. Please try again.',
+  )
+  expect(screen.queryByText('No team members yet.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('No team members yet.')).toBeTruthy()
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(
+    fetchMock.mock.calls.map(([url]) => String(url).split('/availability')[1]),
+  ).toEqual(['/team', '/team'])
+})

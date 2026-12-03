@@ -4,7 +4,6 @@ import { ApiError, availabilityApi } from './api'
 import type {
   AvailabilityDay,
   AvailabilityInterval,
-  TeamAvailabilityMember,
   WeeklyAvailability,
 } from './api'
 import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
@@ -320,91 +319,6 @@ export function MyAvailability({
           </button>
         </form>
       )}
-    </section>
-  )
-}
-
-export function TeamAvailability({
-  organisationId,
-  onExpired,
-}: AvailabilityProps) {
-  const [members, setMembers] = useState<TeamAvailabilityMember[] | null>(null)
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    availabilityApi
-      .team(organisationId, controller.signal)
-      .then((result) => {
-        if (!controller.signal.aborted) setMembers(result)
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return
-        if (cause instanceof ApiError && cause.status === 401) onExpired()
-        else setError(errorMessage(cause))
-      })
-    return () => controller.abort()
-  }, [organisationId, onExpired, attempt])
-
-  function refresh() {
-    setMembers(null)
-    setError('')
-    setAttempt((current) => current + 1)
-  }
-
-  return (
-    <section className={panelClass} aria-labelledby="team-availability-title">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="team-availability-title" className="font-serif text-3xl">
-          Team availability
-        </h2>
-        {(members || error) && (
-          <button type="button" className={linkClass} onClick={refresh}>
-            {error ? 'Try again' : 'Refresh availability'}
-          </button>
-        )}
-      </div>
-      <p className="mb-4">Recurring weekly hours in Adelaide local time.</p>
-      {error && <p role="alert">{error}</p>}
-      {!members && !error && <p role="status">Loading team availability…</p>}
-      {members?.length === 0 && <p>No team members yet.</p>}
-      <ul className="space-y-2">
-        {members?.map((member) => (
-          <li
-            key={member.id}
-            className="rounded-xl border border-[#cbd8cc] bg-white p-3"
-          >
-            {member.availability.days === null ? (
-              <p className="break-words">
-                <strong>{member.email}</strong> · {member.role} · Not submitted
-              </p>
-            ) : (
-              <details>
-                <summary className="cursor-pointer break-words">
-                  <strong>{member.email}</strong> · {member.role} · Submitted
-                </summary>
-                <dl className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {member.availability.days.map((day) => (
-                    <div key={day.weekday}>
-                      <dt className="font-semibold">
-                        {weekdays[day.weekday - 1]}
-                      </dt>
-                      <dd>
-                        {day.intervals.length
-                          ? day.intervals
-                              .map(({ start, end }) => `${start}–${end}`)
-                              .join(', ')
-                          : 'Unavailable'}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>
-            )}
-          </li>
-        ))}
-      </ul>
     </section>
   )
 }

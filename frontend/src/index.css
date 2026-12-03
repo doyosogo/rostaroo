@@ -2,6 +2,7 @@
 @import './dashboard.css';
 @import './my-shifts.css';
 @import './weekly-roster.css';
+@import './team-pages.css';
 
 @theme {
   --font-serif: Georgia, Cambria, 'Times New Roman', serif;

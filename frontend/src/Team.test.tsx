@@ -74,8 +74,16 @@ afterEach(() => {
 it('renders a team directory and gives owners the manager role option', async () => {
   mockTeam()
   await openTeam()
-  const row = screen.getByText('staff@example.com').closest('li')!
+  const row = screen
+    .getByRole('rowheader', { name: 'staff@example.com' })
+    .closest('tr')!
   expect(within(row).getByText('employee')).toBeTruthy()
+  expect(within(row).getByText('Member')).toBeTruthy()
+  const overview = within(screen.getByLabelText('Team overview'))
+  expect(overview.getByText('Team members').parentElement?.textContent).toBe(
+    'Team members1',
+  )
+  expect(overview.getByText(/employee$/).textContent).toBe('1 employee')
   expect(screen.getByRole('option', { name: 'Manager' })).toBeTruthy()
   expect(screen.getByText('No pending invitations.')).toBeTruthy()
 })
@@ -122,6 +130,11 @@ it('displays and copies the new code, and removes the pending invitation on revo
   enterEmail(invitation.invited_email)
   submitInvitation()
   expect(await screen.findByText('Invitation created')).toBeTruthy()
+  expect(
+    within(
+      screen.getByRole('region', { name: 'Pending invitations' }),
+    ).getByText('Pending'),
+  ).toBeTruthy()
   expect(screen.getByLabelText('New invitation code').textContent).toBe(code)
   expect(screen.getByText(/Expires/).querySelector('time')?.dateTime).toBe(
     invitation.expires_at,
@@ -185,5 +198,37 @@ it('reports an invalid or expired invitation, then opens the employee view after
       body: JSON.stringify({ code }),
       credentials: 'include',
     }),
+  )
+})
+
+it('retries a directory load error and shows the empty team and pending invitation states', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(json(500, {}))
+    .mockResolvedValueOnce(json(200, []))
+    .mockResolvedValueOnce(json(200, []))
+    .mockResolvedValueOnce(json(200, [invitation]))
+    .mockResolvedValueOnce(
+      json(404, { detail: 'This invitation is no longer pending.' }),
+    )
+  vi.stubGlobal('fetch', fetchMock)
+  render(
+    <OrganisationDashboard organisation={organisation} onExpired={vi.fn()} />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Manage team' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Something went wrong. Please try again.',
+  )
+  expect(screen.queryByText('No team members yet.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('No team members yet.')).toBeTruthy()
+  const pending = within(
+    screen.getByRole('region', { name: 'Pending invitations' }),
+  )
+  expect(pending.getByText('Pending')).toBeTruthy()
+  expect(screen.queryByLabelText('New invitation code')).toBeNull()
+  fireEvent.click(pending.getByRole('button', { name: /Revoke invitation/ }))
+  expect((await pending.findByRole('alert')).textContent).toBe(
+    'This invitation is no longer pending.',
   )
 })

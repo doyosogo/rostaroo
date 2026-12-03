@@ -6,30 +6,18 @@ import { WorkspaceOverview } from './WorkspaceOverview'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ApiError, teamApi } from './api'
-import { MyAvailability, TeamAvailability } from './Availability'
+import { MyAvailability } from './Availability'
+import { TeamAvailability } from './TeamAvailability'
+import { TeamManagement } from './TeamManagement'
 import { WeeklyRoster } from './Roster'
 import { MyTimeOff, TimeOffManagement } from './TimeOff'
 import { ManageShiftChanges } from './ShiftChanges'
 import { MyShifts } from './MyShifts'
-import type {
-  CreatedInvitation,
-  Invitation,
-  Organisation,
-  TeamMember,
-} from './api'
-import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
+import type { Organisation } from './api'
+import { buttonClass, errorMessage, fieldClass } from './Forms'
 
 const panelClass = 'rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-6 sm:p-8'
 const alertClass = 'text-sm text-[#852a24]'
-const expiryFormat = new Intl.DateTimeFormat('en-AU', {
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZoneName: 'short',
-})
-
 type WorkspaceView =
   | 'overview'
   | 'team'
@@ -149,14 +137,16 @@ export function OrganisationDashboard({
             ? 'Hide my shifts'
             : current && key === 'roster'
               ? 'Hide weekly roster'
-              : undefined
+              : current && key === 'team'
+                ? 'Hide team'
+                : undefined
         }
         aria-controls="workspace-view"
         className="workspace-nav-item"
         onClick={() => select(key)}
       >
         <Icon name={viewIcons[key]} />
-        {current && key === 'team' ? 'Hide team' : text}
+        {text}
       </button>
     )
   }
@@ -260,7 +250,7 @@ export function OrganisationDashboard({
         tabIndex={-1}
         id="workspace-view"
         aria-label={`${label} workspace`}
-        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' || view === 'roster' ? 'workspace-content-edge' : ''}`}
+        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' || view === 'roster' || view === 'team' || view === 'team-availability' ? 'workspace-content-edge' : ''}`}
       >
         {view === 'overview' && canManage && (
           <ManagerDashboard
@@ -332,280 +322,6 @@ export function OrganisationDashboard({
             onAvailability={() => select('availability')}
             showRequestsInitially={view === 'personal-shift-changes'}
           />
-        )}
-      </section>
-    </div>
-  )
-}
-
-function TeamManagement({
-  organisation,
-  onExpired,
-}: {
-  organisation: Organisation
-  onExpired: () => void
-}) {
-  const [team, setTeam] = useState<{
-    members: TeamMember[]
-    invitations: Invitation[]
-  } | null>(null)
-  const [loadError, setLoadError] = useState('')
-  const [attempt, setAttempt] = useState(0)
-  const [actionError, setActionError] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const [pending, setPending] = useState<'invite' | string | null>(null)
-  const [created, setCreated] = useState<CreatedInvitation | null>(null)
-  const [copyFeedback, setCopyFeedback] = useState('')
-  const { id, role } = organisation
-
-  useEffect(() => {
-    const controller = new AbortController()
-    Promise.all([
-      teamApi.members(id, controller.signal),
-      teamApi.invitations(id, controller.signal),
-    ])
-      .then(([members, invitations]) => {
-        if (!controller.signal.aborted) setTeam({ members, invitations })
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted) return
-        if (cause instanceof ApiError && cause.status === 401) onExpired()
-        else setLoadError(errorMessage(cause))
-      })
-    return () => controller.abort()
-  }, [id, attempt, onExpired])
-
-  function handleError(cause: unknown) {
-    if (cause instanceof ApiError && cause.status === 401) onExpired()
-    else setActionError(errorMessage(cause))
-  }
-
-  async function invite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const data = new FormData(form)
-    const email = String(data.get('email')).trim()
-    const invitedRole = data.get('role')
-    setFeedback('')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email) || email.length > 254) {
-      setActionError('Enter a valid email address.')
-      return
-    }
-    if (
-      invitedRole !== 'employee' &&
-      (invitedRole !== 'manager' || role !== 'owner')
-    ) {
-      setActionError('Choose an available role.')
-      return
-    }
-    setActionError('')
-    setPending('invite')
-    try {
-      const { code, ...invitation } = await teamApi.invite(id, {
-        email,
-        role: invitedRole,
-      })
-      setCreated({ ...invitation, code })
-      setCopyFeedback('')
-      setTeam(
-        (current) =>
-          current && {
-            ...current,
-            invitations: [invitation, ...current.invitations],
-          },
-      )
-      form.reset()
-    } catch (cause) {
-      handleError(cause)
-    } finally {
-      setPending(null)
-    }
-  }
-
-  async function revoke(invitation: Invitation) {
-    setActionError('')
-    setFeedback('')
-    setPending(invitation.id)
-    try {
-      await teamApi.revoke(id, invitation.id)
-      setTeam(
-        (current) =>
-          current && {
-            ...current,
-            invitations: current.invitations.filter(
-              (item) => item.id !== invitation.id,
-            ),
-          },
-      )
-      setCreated((current) => (current?.id === invitation.id ? null : current))
-      setFeedback('Invitation revoked.')
-    } catch (cause) {
-      handleError(cause)
-    } finally {
-      setPending(null)
-    }
-  }
-
-  async function copy(code: string) {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopyFeedback('Invitation code copied.')
-    } catch {
-      setCopyFeedback(
-        'Clipboard access failed. Select and copy the code manually.',
-      )
-    }
-  }
-
-  if (loadError) {
-    return (
-      <section className={panelClass}>
-        <h2 className="font-serif text-2xl">Team management</h2>
-        <p role="alert" className={alertClass}>
-          {loadError}
-        </p>
-        <button
-          className={`${linkClass} mt-3`}
-          onClick={() => {
-            setLoadError('')
-            setAttempt((current) => current + 1)
-          }}
-        >
-          Try again
-        </button>
-      </section>
-    )
-  }
-  if (!team) return <p role="status">Loading team…</p>
-
-  return (
-    <div className="grid items-start gap-6 md:grid-cols-2">
-      <section className={panelClass}>
-        <h2 className="mb-4 font-serif text-2xl">Team directory</h2>
-        {team.members.length ? (
-          <ul className="divide-y divide-[#cbd8cc]">
-            {team.members.map((member) => (
-              <li
-                key={member.id}
-                className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3"
-              >
-                <span className="break-all">{member.email}</span>
-                <span className="font-semibold capitalize">{member.role}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No team members yet.</p>
-        )}
-      </section>
-      <section className={panelClass}>
-        <h2 className="mb-4 font-serif text-2xl">Invite a team member</h2>
-        <form
-          noValidate
-          onSubmit={invite}
-          className="space-y-4"
-          aria-busy={pending === 'invite'}
-        >
-          <fieldset disabled={pending !== null} className="space-y-4">
-            <label className="block space-y-1 font-semibold">
-              <span>Invitee email</span>
-              <input
-                className={fieldClass}
-                type="email"
-                name="email"
-                required
-              />
-            </label>
-            <label className="block space-y-1 font-semibold">
-              <span>Role</span>
-              <select
-                className={fieldClass}
-                name="role"
-                defaultValue="employee"
-              >
-                <option value="employee">Employee</option>
-                {role === 'owner' && <option value="manager">Manager</option>}
-              </select>
-            </label>
-          </fieldset>
-          <button
-            disabled={pending !== null}
-            type="submit"
-            className={buttonClass}
-          >
-            {pending === 'invite'
-              ? 'Creating invitation…'
-              : 'Create invitation'}
-          </button>
-        </form>
-        {actionError && (
-          <p role="alert" className={`${alertClass} mt-4`}>
-            {actionError}
-          </p>
-        )}
-        {feedback && (
-          <p role="status" className="mt-4">
-            {feedback}
-          </p>
-        )}
-        {created && (
-          <div className="mt-5 space-y-2 rounded-xl border border-[#91a797] bg-white p-4">
-            <p role="status" className="font-semibold">
-              Invitation created
-            </p>
-            <p className="text-sm">
-              Share this one-time code privately with {created.invited_email}.
-              Copy it before leaving this view.
-            </p>
-            <code
-              className="block break-all select-all"
-              aria-label="New invitation code"
-            >
-              {created.code}
-            </code>
-            <button
-              type="button"
-              className={linkClass}
-              onClick={() => void copy(created.code)}
-            >
-              Copy invitation code
-            </button>
-            {copyFeedback && (
-              <p role="status" className="text-sm">
-                {copyFeedback}
-              </p>
-            )}
-          </div>
-        )}
-        <h2 className="mt-8 mb-3 font-serif text-2xl">Pending invitations</h2>
-        {team.invitations.length ? (
-          <ul className="divide-y divide-[#cbd8cc]">
-            {team.invitations.map((invitation) => (
-              <li key={invitation.id} className="space-y-1 py-3">
-                <p className="break-all font-semibold">
-                  {invitation.invited_email}
-                </p>
-                <p className="text-sm">
-                  <span className="capitalize">{invitation.invited_role}</span>
-                  {' · Expires '}
-                  <time dateTime={invitation.expires_at}>
-                    {expiryFormat.format(new Date(invitation.expires_at))}
-                  </time>
-                </p>
-                <button
-                  type="button"
-                  disabled={pending !== null}
-                  className={`${linkClass} disabled:opacity-60`}
-                  aria-label={`Revoke invitation for ${invitation.invited_email}`}
-                  onClick={() => void revoke(invitation)}
-                >
-                  {pending === invitation.id ? 'Revoking…' : 'Revoke'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>No pending invitations.</p>
         )}
       </section>
     </div>
