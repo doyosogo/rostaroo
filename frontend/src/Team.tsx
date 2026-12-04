@@ -250,7 +250,7 @@ export function OrganisationDashboard({
         tabIndex={-1}
         id="workspace-view"
         aria-label={`${label} workspace`}
-        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' || view === 'roster' || view === 'team' || view === 'team-availability' || view === 'time-off-requests' || view === 'shift-changes' ? 'workspace-content-edge' : ''}`}
+        className={`workspace-content ${(view === 'overview' && canManage) || view === 'shifts' || view === 'personal-shift-changes' || view === 'roster' || view === 'team' || view === 'team-availability' || view === 'time-off-requests' || view === 'shift-changes' || view === 'availability' || view === 'time-off' ? 'workspace-content-edge' : ''}`}
       >
         {view === 'overview' && canManage && (
           <ManagerDashboard
@@ -320,7 +320,7 @@ export function OrganisationDashboard({
               .filter(Boolean)
               .join(', ')}
             onAvailability={() => select('availability')}
-            showRequestsInitially={view === 'personal-shift-changes'}
+            requestsView={view === 'personal-shift-changes'}
           />
         )}
       </section>

@@ -1,3 +1,5 @@
+import { WorkspacePageHeader } from './WorkspacePageHeader'
+import { RequestStatus } from './RequestPresentation'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, availabilityApi } from './api'
@@ -17,7 +19,6 @@ const weekdays = [
   'Saturday',
   'Sunday',
 ]
-const panelClass = 'rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-5 sm:p-8'
 const timePattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/u
 
 function emptyWeek(): AvailabilityDay[] {
@@ -66,6 +67,7 @@ export function MyAvailability({
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [changed, setChanged] = useState(false)
+  const [editedDays, setEditedDays] = useState<ReadonlySet<number>>(new Set())
   const [checked, setChecked] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [feedback, setFeedback] = useState('')
@@ -106,6 +108,7 @@ export function MyAvailability({
       ),
     )
     setChanged(true)
+    setEditedDays((current) => new Set([...current, weekday]))
     setFeedback('')
   }
 
@@ -130,6 +133,7 @@ export function MyAvailability({
       setSaved(result)
       setDays(result.days ?? emptyWeek())
       setChanged(false)
+      setEditedDays(new Set())
       setChecked(false)
       setFeedback('Availability saved.')
     } catch (cause) {
@@ -141,184 +145,211 @@ export function MyAvailability({
   }
 
   return (
-    <section className={panelClass} aria-labelledby="my-availability-title">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="my-availability-title" className="font-serif text-3xl">
-          My availability
-        </h2>
-        <button
-          type="button"
-          disabled={saving}
-          className={linkClass}
-          onClick={close}
-        >
-          Close editor
-        </button>
-      </div>
-      <p className="mb-4">
-        Enter the hours you can work each week in Adelaide local time. This does
-        not assign shifts.
-      </p>
-      {loadError && (
-        <div className="space-y-2">
-          <p role="alert">{loadError}</p>
+    <section
+      className="requests-page employee-workflow"
+      aria-labelledby="my-availability-title"
+    >
+      <WorkspacePageHeader
+        eyebrow="My availability"
+        title="My availability"
+        headingId="my-availability-title"
+        context="Set the hours you can work each week in Adelaide."
+        contextIcon="availability"
+      />
+      <div className="requests-body">
+        <div className="requests-toolbar">
+          <h2>Recurring week</h2>
           <button
             type="button"
-            className={linkClass}
-            onClick={() => {
-              setLoadError('')
-              setLoadAttempt((current) => current + 1)
-            }}
+            disabled={saving}
+            className="roster-control"
+            onClick={close}
           >
-            Try again
+            Close editor
           </button>
         </div>
-      )}
-      {!saved && !loadError && <p role="status">Loading availability…</p>}
-      {saved && (
-        <form
-          noValidate
-          onSubmit={submit}
-          aria-busy={saving}
-          className="space-y-4"
-        >
-          {saved.days === null && (
-            <p className="font-semibold">Availability not submitted yet.</p>
-          )}
-          <p id="availability-time-help" className="text-sm">
-            Use 24-hour times such as 09:00. Enter 24:00 to end at midnight.
-          </p>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {days.map(({ weekday, intervals }) => {
-              const label = weekdays[weekday - 1]
-              const error = checked ? validateDay(intervals) : null
-              const errorId = `availability-error-${weekday}`
-              return (
-                <fieldset
-                  key={weekday}
-                  disabled={saving}
-                  className="min-w-0 space-y-3 rounded-xl border border-[#cbd8cc] bg-white p-4"
-                >
-                  <legend className="px-1 font-semibold">{label}</legend>
-                  <label className="flex min-h-11 items-center gap-3">
-                    <input
-                      type="checkbox"
-                      aria-label={`${label} available`}
-                      checked={intervals.length > 0}
-                      onChange={(event) => {
-                        updateDay(
-                          weekday,
-                          event.target.checked ? [{ start: '', end: '' }] : [],
-                        )
-                      }}
-                    />
-                    Available to work
-                    {!intervals.length && (
-                      <span
-                        aria-hidden="true"
-                        className="ml-auto text-sm text-[#40564c]"
-                      >
-                        Unavailable
-                      </span>
-                    )}
-                  </label>
-                  {intervals.map((interval, index) => (
-                    <div
-                      key={index}
-                      className="grid grid-cols-2 items-end gap-2"
-                    >
-                      {(['start', 'end'] as const).map((field) => (
-                        <label
-                          key={field}
-                          className="min-w-0 text-sm font-semibold"
-                        >
-                          {field === 'start' ? 'Start' : 'End'}
-                          <input
-                            aria-label={`${label} ${field} time ${index + 1}`}
-                            aria-describedby={
-                              error
-                                ? `availability-time-help ${errorId}`
-                                : 'availability-time-help'
-                            }
-                            aria-invalid={error ? true : undefined}
-                            type="text"
-                            value={interval[field]}
-                            maxLength={5}
-                            placeholder="HH:MM"
-                            className={fieldClass}
-                            onChange={(event) =>
-                              updateDay(
-                                weekday,
-                                intervals.map((item, position) =>
-                                  position === index
-                                    ? { ...item, [field]: event.target.value }
-                                    : item,
-                                ),
-                              )
-                            }
-                          />
-                        </label>
-                      ))}
-                      <button
-                        type="button"
-                        className={`${linkClass} col-span-2 min-h-11 justify-self-start text-sm`}
-                        aria-label={`Remove ${label} interval ${index + 1}`}
-                        onClick={() =>
-                          updateDay(
-                            weekday,
-                            intervals.filter(
-                              (_, position) => position !== index,
-                            ),
-                          )
+        {loadError && (
+          <div className="dashboard-panel space-y-2">
+            <p role="alert" className="request-blocker">
+              {loadError}
+            </p>
+            <button
+              type="button"
+              className={linkClass}
+              onClick={() => {
+                setLoadError('')
+                setLoadAttempt((current) => current + 1)
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {!saved && !loadError && <p role="status">Loading availability…</p>}
+        {saved && (
+          <form
+            noValidate
+            onSubmit={submit}
+            aria-busy={saving}
+            className="space-y-4"
+          >
+            <div className="dashboard-panel availability-summary">
+              <strong>
+                {saved.days === null
+                  ? 'Availability not submitted yet.'
+                  : 'Recurring availability on file.'}
+              </strong>
+              {changed && (
+                <RequestStatus tone="pending">Unsaved changes</RequestStatus>
+              )}
+            </div>
+            <p id="availability-time-help" className="requests-guidance">
+              Use 24-hour times such as 09:00. Enter 24:00 to end at midnight.
+              Saving submits the full week and marks unchecked days unavailable.
+            </p>
+            <div className="availability-week">
+              {days.map(({ weekday, intervals }) => {
+                const label = weekdays[weekday - 1]
+                const error = checked ? validateDay(intervals) : null
+                const errorId = `availability-error-${weekday}`
+                const unsubmitted =
+                  saved.days === null && !editedDays.has(weekday)
+                const dayStatus = unsubmitted
+                  ? 'Not submitted'
+                  : intervals.length
+                    ? 'Available'
+                    : 'Unavailable'
+                return (
+                  <fieldset
+                    key={weekday}
+                    disabled={saving}
+                    className="dashboard-panel availability-day"
+                  >
+                    <legend className="px-1 font-semibold">{label}</legend>
+                    <div className="availability-day-heading">
+                      <label className="flex min-h-11 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`${label} available`}
+                          checked={intervals.length > 0}
+                          onChange={(event) => {
+                            updateDay(
+                              weekday,
+                              event.target.checked
+                                ? [{ start: '', end: '' }]
+                                : [],
+                            )
+                          }}
+                        />
+                        Available to work
+                      </label>
+                      <RequestStatus
+                        tone={
+                          unsubmitted
+                            ? 'neutral'
+                            : intervals.length
+                              ? 'scheduled'
+                              : 'negative'
                         }
                       >
-                        Remove
-                      </button>
+                        {dayStatus}
+                      </RequestStatus>
                     </div>
-                  ))}
-                  {intervals.length > 0 && intervals.length < 1440 && (
-                    <button
-                      type="button"
-                      className={linkClass}
-                      aria-label={`Add ${label} interval`}
-                      onClick={() =>
-                        updateDay(weekday, [
-                          ...intervals,
-                          { start: '', end: '' },
-                        ])
-                      }
-                    >
-                      Add interval
-                    </button>
-                  )}
-                  {error && (
-                    <p
-                      id={errorId}
-                      role="alert"
-                      className="text-sm text-[#852a24]"
-                    >
-                      {error}
-                    </p>
-                  )}
-                </fieldset>
-              )
-            })}
-          </div>
-          {saveError && (
-            <p role="alert" className="text-[#852a24]">
-              {saveError}
-            </p>
-          )}
-          {feedback && (
-            <p role="status" className="font-semibold">
-              {feedback}
-            </p>
-          )}
-          <button type="submit" className={buttonClass} disabled={saving}>
-            {saving ? 'Saving availability…' : 'Save availability'}
-          </button>
-        </form>
-      )}
+                    {intervals.map((interval, index) => (
+                      <div key={index} className="availability-interval">
+                        {(['start', 'end'] as const).map((field) => (
+                          <label
+                            key={field}
+                            className="min-w-0 text-sm font-semibold"
+                          >
+                            {field === 'start' ? 'Start' : 'End'}
+                            <input
+                              aria-label={`${label} ${field} time ${index + 1}`}
+                              aria-describedby={
+                                error
+                                  ? `availability-time-help ${errorId}`
+                                  : 'availability-time-help'
+                              }
+                              aria-invalid={error ? true : undefined}
+                              type="text"
+                              value={interval[field]}
+                              maxLength={5}
+                              placeholder="HH:MM"
+                              className={fieldClass}
+                              onChange={(event) =>
+                                updateDay(
+                                  weekday,
+                                  intervals.map((item, position) =>
+                                    position === index
+                                      ? { ...item, [field]: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                            />
+                          </label>
+                        ))}
+                        <button
+                          type="button"
+                          className={`${linkClass} min-h-11 justify-self-start text-sm`}
+                          aria-label={`Remove ${label} interval ${index + 1}`}
+                          onClick={() =>
+                            updateDay(
+                              weekday,
+                              intervals.filter(
+                                (_, position) => position !== index,
+                              ),
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    {intervals.length > 0 && intervals.length < 1440 && (
+                      <button
+                        type="button"
+                        className="roster-control"
+                        aria-label={`Add ${label} interval`}
+                        onClick={() =>
+                          updateDay(weekday, [
+                            ...intervals,
+                            { start: '', end: '' },
+                          ])
+                        }
+                      >
+                        Add interval
+                      </button>
+                    )}
+                    {error && (
+                      <p
+                        id={errorId}
+                        role="alert"
+                        className="text-sm text-[#852a24]"
+                      >
+                        {error}
+                      </p>
+                    )}
+                  </fieldset>
+                )
+              })}
+            </div>
+            {saveError && (
+              <p role="alert" className="request-blocker">
+                {saveError}
+              </p>
+            )}
+            {feedback && (
+              <p role="status" className="font-semibold">
+                {feedback}
+              </p>
+            )}
+            <button type="submit" className={buttonClass} disabled={saving}>
+              {saving ? 'Saving availability…' : 'Save availability'}
+            </button>
+          </form>
+        )}
+      </div>
     </section>
   )
 }

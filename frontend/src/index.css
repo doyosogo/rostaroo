@@ -4,6 +4,7 @@
 @import './weekly-roster.css';
 @import './team-pages.css';
 @import './request-pages.css';
+@import './employee-workflows.css';
 
 @theme {
   --font-serif: Georgia, Cambria, 'Times New Roman', serif;

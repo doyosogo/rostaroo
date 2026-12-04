@@ -254,3 +254,22 @@ it('retries the manager availability request and distinguishes an empty team fro
     fetchMock.mock.calls.map(([url]) => String(url).split('/availability')[1]),
   ).toEqual(['/team', '/team'])
 })
+
+it('keeps missing weekdays neutral until edited and retains changes after a failed save', async () => {
+  const fetchMock = stubOwn().mockResolvedValueOnce(response(500, {}))
+  await openEditor()
+  const monday = within(screen.getByRole('group', { name: 'Monday' }))
+  const tuesday = within(screen.getByRole('group', { name: 'Tuesday' }))
+  expect(monday.getByText('Not submitted')).toBeTruthy()
+  expect(monday.queryByText('Unavailable')).toBeNull()
+  fireEvent.click(monday.getByRole('checkbox', { name: 'Monday available' }))
+  expect(monday.getByText('Available')).toBeTruthy()
+  expect(tuesday.getByText('Not submitted')).toBeTruthy()
+  edit('Monday start time 1', '08:00')
+  edit('Monday end time 1', '12:00')
+  save()
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByText('Unsaved changes')).toBeTruthy()
+  expect(screen.queryByText('Availability saved.')).toBeNull()
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})

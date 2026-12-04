@@ -235,3 +235,31 @@ it('retries a failed reviewer load without showing misleading totals', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('No requests match this view.')).toBeTruthy()
 })
+
+it('retries personal history and shows the manager response beside the correct status', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(json(500, {}))
+    .mockResolvedValueOnce(
+      json(200, [
+        {
+          ...pending,
+          status: 'declined',
+          manager_response: 'Please choose another date.',
+        },
+        { ...pending, id: 'approved', status: 'approved' },
+      ]),
+    )
+  vi.stubGlobal('fetch', fetchMock)
+  open('employee')
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.queryByLabelText('My time-off totals')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry history' }))
+  const note = await screen.findByText(/Please choose another date/)
+  expect(within(note.closest('li')!).getByText('declined')).toBeTruthy()
+  expect(screen.getByText('approved')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Withdraw request' })).toBeNull()
+  expect(
+    fetchMock.mock.calls.every(([url]) => String(url).endsWith('/time-off/me')),
+  ).toBe(true)
+})

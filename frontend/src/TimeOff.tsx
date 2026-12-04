@@ -4,18 +4,22 @@ import { RequestStatus, requestDate } from './RequestPresentation'
 import { Icon } from './Icon'
 import { accountName } from './workspaceIdentity'
 import { ReviewHeading } from './ReviewHeading'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, timeOffApi } from './api'
 import type { TimeOffRequest, TimeOffReview, TimeOffStatus } from './api'
 import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
 import { calendarDate, yearDateFormat } from './rosterDates'
 
-const panel =
-  'space-y-4 rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-4 sm:p-7'
-const card = 'space-y-2 rounded-xl border border-[#cbd8cc] bg-white p-4'
 type Props = { organisationId: string; onExpired: () => void }
 type Filter = TimeOffStatus | 'all' | 'upcoming'
+
+const timeOffTone = {
+  pending: 'pending',
+  approved: 'scheduled',
+  declined: 'negative',
+  withdrawn: 'neutral',
+} as const
 
 function RequestDetails({
   row,
@@ -120,6 +124,14 @@ export function MyTimeOff({ organisationId, onExpired }: Props) {
     [organisationId],
   )
   const view = useTimeOff(load, onExpired)
+  const feedback = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (view.feedback) feedback.current?.focus()
+  }, [view.feedback])
+  const totals = { pending: 0, approved: 0, declined: 0 }
+  for (const row of view.rows ?? []) {
+    if (row.status !== 'withdrawn') totals[row.status] += 1
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -143,83 +155,155 @@ export function MyTimeOff({ organisationId, onExpired }: Props) {
   }
 
   return (
-    <section aria-labelledby="my-time-off-title" className={panel}>
-      <h2 id="my-time-off-title" className="font-serif text-3xl">
-        My time off
-      </h2>
-      <p>
-        Requests cover full days in Adelaide. Only approved requests block shift
-        assignments.
-      </p>
-      {view.error && (
-        <p role="alert" className="text-[#852a24]">
-          {view.error}
-        </p>
-      )}
-      {view.feedback && <p role="status">{view.feedback}</p>}
-      <form onSubmit={submit} noValidate aria-busy={view.busy} className={card}>
-        <fieldset disabled={view.busy} className="grid gap-3 sm:grid-cols-2">
-          <label className="font-semibold">
-            Start date
-            <input className={fieldClass} name="start" type="date" required />
-          </label>
-          <label className="font-semibold">
-            End date
-            <input className={fieldClass} name="end" type="date" required />
-          </label>
-          <label className="font-semibold sm:col-span-2">
-            Optional request note
-            <input
-              className={fieldClass}
-              name="note"
-              maxLength={200}
-              aria-describedby="note-privacy"
-            />
-          </label>
-        </fieldset>
-        <p id="note-privacy" className="text-sm">
-          Keep notes brief and avoid medical or sensitive details.
-        </p>
-        <button disabled={view.busy} className={buttonClass}>
-          {view.busy ? 'Saving…' : 'Submit request'}
-        </button>
-      </form>
-      <h3 className="font-serif text-2xl">Request history</h3>
-      {!view.rows && !view.error && (
-        <p role="status">Loading time-off requests…</p>
-      )}
-      {!view.rows && view.error && (
-        <button className={linkClass} onClick={view.reload}>
-          Retry history
-        </button>
-      )}
-      {view.rows?.length === 0 && <p>No time-off requests yet.</p>}
-      <ul className="space-y-3">
-        {view.rows?.map((row) => (
-          <li key={row.id} className={card}>
-            <RequestDetails row={row} />
-            {row.status === 'pending' && (
-              <button
-                type="button"
-                className={linkClass}
-                disabled={view.busy}
-                onClick={() => {
-                  if (
-                    window.confirm('Withdraw this pending time-off request?')
-                  ) {
-                    void view.mutate(
-                      () => timeOffApi.withdraw(organisationId, row.id),
-                      'Request withdrawn.',
-                    )
-                  }
-                }}
-              >
-                Withdraw request
+    <section
+      aria-labelledby="my-time-off-title"
+      className="requests-page employee-workflow"
+    >
+      <WorkspacePageHeader
+        eyebrow="My time off"
+        title="My time off"
+        headingId="my-time-off-title"
+        context="Request full days off and track the outcome."
+        contextIcon="leave"
+      />
+      <div className="requests-body">
+        {view.rows && (
+          <dl
+            className="team-metrics request-metrics"
+            aria-label="My time-off totals"
+          >
+            <TeamMetric
+              label="Pending requests"
+              icon="availability"
+              tone="pending"
+            >
+              <strong>{totals.pending}</strong>
+            </TeamMetric>
+            <TeamMetric label="Approved requests" icon="check" tone="scheduled">
+              <strong>{totals.approved}</strong>
+            </TeamMetric>
+            <TeamMetric label="Declined requests" icon="leave" tone="neutral">
+              <strong>{totals.declined}</strong>
+            </TeamMetric>
+          </dl>
+        )}
+        {view.error && (
+          <p role="alert" className="request-blocker">
+            {view.error}
+          </p>
+        )}
+        {view.feedback && (
+          <p role="status" ref={feedback} tabIndex={-1}>
+            {view.feedback}
+          </p>
+        )}
+        <div className="employee-time-off-layout">
+          <form
+            onSubmit={submit}
+            noValidate
+            aria-busy={view.busy}
+            className="dashboard-panel employee-form"
+          >
+            <h2>Request time off</h2>
+            <p className="requests-guidance">
+              Only approved time off blocks shift assignments.
+            </p>
+            <fieldset
+              disabled={view.busy}
+              className="grid gap-3 sm:grid-cols-2"
+            >
+              <label className="font-semibold">
+                Start date
+                <input
+                  className={fieldClass}
+                  name="start"
+                  type="date"
+                  required
+                />
+              </label>
+              <label className="font-semibold">
+                End date
+                <input className={fieldClass} name="end" type="date" required />
+              </label>
+              <label className="font-semibold sm:col-span-2">
+                Optional request note
+                <input
+                  className={fieldClass}
+                  name="note"
+                  maxLength={200}
+                  aria-describedby="note-privacy"
+                />
+              </label>
+            </fieldset>
+            <p id="note-privacy" className="text-sm">
+              Keep notes brief and avoid medical or sensitive details.
+            </p>
+            <button disabled={view.busy} className={buttonClass}>
+              {view.busy ? 'Saving…' : 'Submit request'}
+            </button>
+          </form>
+          <section
+            aria-labelledby="personal-time-off-history"
+            className="employee-history"
+          >
+            <h2 id="personal-time-off-history">Request history</h2>
+            {!view.rows && !view.error && (
+              <p role="status">Loading time-off requests…</p>
+            )}
+            {!view.rows && view.error && (
+              <button className={linkClass} onClick={view.reload}>
+                Retry history
               </button>
             )}
-          </li>
-        ))}
-      </ul>
+            {view.rows?.length === 0 && <p>No time-off requests yet.</p>}
+            <ul className="requests-list">
+              {view.rows?.map((row) => (
+                <li
+                  key={row.id}
+                  className="dashboard-panel request-row"
+                  data-resolved={row.status !== 'pending'}
+                >
+                  <div className="employee-history-status">
+                    <RequestStatus tone={timeOffTone[row.status]}>
+                      {row.status}
+                    </RequestStatus>
+                  </div>
+                  <RequestDetails row={row} showStatus={false} />
+                  {row.created_at && (
+                    <p className="requests-guidance">
+                      Submitted{' '}
+                      <time dateTime={row.created_at}>
+                        {requestDate.format(new Date(row.created_at))}
+                      </time>
+                    </p>
+                  )}
+                  {row.status === 'pending' && (
+                    <button
+                      type="button"
+                      className="roster-control request-decline"
+                      disabled={view.busy}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            'Withdraw this pending time-off request?',
+                          )
+                        ) {
+                          void view.mutate(
+                            () => timeOffApi.withdraw(organisationId, row.id),
+                            'Request withdrawn.',
+                          )
+                        }
+                      }}
+                    >
+                      Withdraw request
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </div>
     </section>
   )
 }

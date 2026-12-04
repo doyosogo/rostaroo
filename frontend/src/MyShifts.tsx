@@ -200,19 +200,19 @@ function ShiftDays({
 export function MyShifts({
   organisationId,
   onExpired,
-  showRequestsInitially = false,
+  requestsView = false,
   workplace,
   location,
   onAvailability,
 }: {
   organisationId: string
   onExpired: () => void
-  showRequestsInitially?: boolean
+  requestsView?: boolean
   workplace?: string
   location?: string
   onAvailability?: () => void
 }) {
-  const [showRequests, setShowRequests] = useState(showRequestsInitially)
+  const [showRequests, setShowRequests] = useState(false)
   const [monday, setMonday] = useState(currentMonday)
   const [schedule, setSchedule] = useState<PersonalSchedule | null>(null)
   const [error, setError] = useState('')
@@ -283,10 +283,123 @@ export function MyShifts({
           organisationId={organisationId}
           onExpired={onExpired}
           shifts={schedule?.shifts ?? []}
+          shiftsLoading={!schedule && !error}
+          shiftsFailed={Boolean(error)}
         />
       )}
     </div>
   )
+
+  const weekToolbar = (
+    <div className="shifts-toolbar">
+      <p className="shifts-week-label">
+        {yearDateFormat.format(calendarDate(monday))} –{' '}
+        {yearDateFormat.format(calendarDate(addDays(monday, 6)))} · Adelaide
+        time
+      </p>
+      <nav aria-label="My shifts week" className="shifts-week-controls">
+        <button
+          type="button"
+          aria-label="Previous week"
+          onClick={() => navigate(addDays(monday, -7))}
+        >
+          <Icon name="previous" />
+        </button>
+        <button type="button" onClick={() => navigate(currentMonday())}>
+          This week
+        </button>
+        <button
+          type="button"
+          aria-label="Next week"
+          onClick={() => navigate(addDays(monday, 7))}
+        >
+          <Icon name="next" />
+        </button>
+        <button
+          type="button"
+          ref={picker}
+          aria-expanded={pickerOpen}
+          aria-controls={`${ids}-picker`}
+          onClick={() => setPickerOpen(!pickerOpen)}
+        >
+          <Icon name="shifts" /> Select week
+        </button>
+      </nav>
+      <form
+        id={`${ids}-picker`}
+        hidden={!pickerOpen}
+        className="shifts-week-picker"
+        onSubmit={(event) => {
+          event.preventDefault()
+          const value = new FormData(event.currentTarget).get('week-date')
+          if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(value))
+            return
+          navigate(mondayOf(value))
+          setPickerOpen(false)
+          picker.current?.focus()
+        }}
+      >
+        <label>
+          Choose a date in the week
+          <input
+            type="date"
+            name="week-date"
+            key={monday}
+            defaultValue={monday}
+            required
+          />
+        </label>
+        <button type="submit">Go to week</button>
+      </form>
+    </div>
+  )
+
+  if (requestsView) {
+    return (
+      <section
+        className="requests-page employee-workflow"
+        aria-labelledby={`${ids}-title`}
+      >
+        <WorkspacePageHeader
+          eyebrow="Shift requests"
+          title="My shift requests"
+          headingId={`${ids}-title`}
+          context="Arrange cover or propose a swap for a published shift."
+          contextIcon="cover"
+        />
+        <div className="requests-body">
+          {weekToolbar}
+          {schedule && (
+            <div>
+              <button type="button" className={linkClass} onClick={reload}>
+                Refresh shifts
+              </button>
+            </div>
+          )}
+          {!schedule && !error && <p role="status">Loading your shifts…</p>}
+          {error && (
+            <div className="dashboard-panel space-y-2">
+              <p role="alert" className="request-blocker">
+                Unable to load your shifts. {error}
+              </p>
+              <button type="button" onClick={reload} className="roster-control">
+                Try again
+              </button>
+            </div>
+          )}
+          <PersonalShiftChanges
+            key={monday}
+            organisationId={organisationId}
+            onExpired={onExpired}
+            shifts={schedule?.shifts ?? []}
+            shiftsLoading={!schedule && !error}
+            shiftsFailed={Boolean(error)}
+            standalone
+          />
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section aria-labelledby={`${ids}-title`} className="shifts-page">
@@ -321,76 +434,7 @@ export function MyShifts({
             </button>
           )}
         </div>
-        <div className="shifts-toolbar">
-          <p className="shifts-week-label">
-            {yearDateFormat.format(calendarDate(monday))} –{' '}
-            {yearDateFormat.format(calendarDate(addDays(monday, 6)))} · Adelaide
-            time
-          </p>
-          <nav aria-label="My shifts week" className="shifts-week-controls">
-            <button
-              type="button"
-              aria-label="Previous week"
-              onClick={() => navigate(addDays(monday, -7))}
-            >
-              <Icon name="previous" />
-            </button>
-            <button type="button" onClick={() => navigate(currentMonday())}>
-              This week
-            </button>
-            <button
-              type="button"
-              aria-label="Next week"
-              onClick={() => navigate(addDays(monday, 7))}
-            >
-              <Icon name="next" />
-            </button>
-            <button
-              type="button"
-              ref={picker}
-              aria-expanded={pickerOpen}
-              aria-controls={`${ids}-picker`}
-              onClick={() => setPickerOpen(!pickerOpen)}
-            >
-              <Icon name="shifts" /> Select week
-            </button>
-          </nav>
-          <form
-            id={`${ids}-picker`}
-            hidden={!pickerOpen}
-            className="shifts-week-picker"
-            onSubmit={(event) => {
-              event.preventDefault()
-              const value = new FormData(event.currentTarget).get('week-date')
-              if (
-                typeof value !== 'string' ||
-                !/^\d{4}-\d{2}-\d{2}$/u.test(value)
-              )
-                return
-              navigate(mondayOf(value))
-              setPickerOpen(false)
-              picker.current?.focus()
-            }}
-          >
-            <label>
-              Choose a date in the week
-              <input
-                type="date"
-                name="week-date"
-                key={monday}
-                defaultValue={monday}
-                required
-              />
-            </label>
-            <button type="submit">Go to week</button>
-          </form>
-        </div>
-        {showRequestsInitially && (
-          <>
-            <div className="shifts-tools">{requestsToggle}</div>
-            {requestsPanel}
-          </>
-        )}
+        {weekToolbar}
         <div
           role="tabpanel"
           id={`${ids}-panel`}
@@ -432,14 +476,14 @@ export function MyShifts({
           )}
         </div>
         <div className="shifts-tools">
-          {!showRequestsInitially && requestsToggle}
+          {requestsToggle}
           {schedule && (
             <button type="button" className={linkClass} onClick={reload}>
               Refresh shifts
             </button>
           )}
         </div>
-        {!showRequestsInitially && requestsPanel}
+        {requestsPanel}
         {!!schedule?.history?.length && (
           <section aria-labelledby="personal-changes" className="space-y-3">
             <h2 id="personal-changes" className="font-serif text-2xl">

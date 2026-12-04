@@ -17,7 +17,6 @@ import type {
 import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
 import { AssignmentDetails } from './RosterAmendments'
 
-const card = 'space-y-2 rounded-xl border border-[#cbd8cc] bg-white p-4'
 const statusText: Record<ShiftChange['status'], string> = {
   pending_target: 'Awaiting colleague',
   pending_manager: 'Awaiting manager',
@@ -51,33 +50,93 @@ function shiftLabel(shift: PersonalShift) {
   return `${shift.shift_date} · ${shift.start}–${shift.end}`
 }
 
-function RequestDetails({
+function PersonalRequestDetails({
   row,
-  heading: Heading = 'h5',
+  standalone,
 }: {
   row: ShiftChange
-  heading?: 'h3' | 'h5'
+  standalone: boolean
 }) {
+  const RequestHeading = standalone ? 'h3' : 'h5'
+  const AssignmentHeading = standalone ? 'h4' : 'h6'
+  const assignments = [
+    {
+      shift: row.source_snapshot,
+      original: row.requester_email,
+      proposed: row.target_email,
+    },
+    ...(row.target_snapshot
+      ? [
+          {
+            shift: row.target_snapshot,
+            original: row.target_email,
+            proposed: row.requester_email,
+          },
+        ]
+      : []),
+  ]
+  const outcome =
+    row.status === 'declined'
+      ? row.target_accepted_at
+        ? 'Declined by a manager'
+        : 'Declined by the colleague'
+      : statusText[row.status]
+  const tone =
+    row.status === 'approved'
+      ? 'scheduled'
+      : isActive(row)
+        ? 'pending'
+        : row.status === 'declined' || row.status === 'stale'
+          ? 'negative'
+          : 'neutral'
+
   return (
     <>
-      <Heading className="font-semibold capitalize">
-        {row.request_type} · {statusText[row.status]}
-      </Heading>
-      <p className="break-words">
-        {row.requester_email} to {row.target_email}
-      </p>
-      <div>
-        Requested shift · <AssignmentDetails value={row.source_snapshot} />
+      <div className="request-row-heading">
+        <span className="dashboard-icon" data-tone="review">
+          <Icon name="cover" />
+        </span>
+        <RequestHeading className="employee-request-title">
+          {row.request_type === 'cover' ? 'Shift cover' : 'Shift swap'}
+        </RequestHeading>
+        <RequestStatus tone={tone}>{outcome}</RequestStatus>
       </div>
-      {row.target_snapshot && (
-        <div>
-          Offered in return · <AssignmentDetails value={row.target_snapshot} />
+      {row.target_accepted_at && (
+        <p className="requests-guidance">Colleague consent recorded.</p>
+      )}
+      <div className="request-comparison employee-comparison">
+        <div className="request-comparison-panel">
+          <AssignmentHeading className="employee-assignment-title">
+            Original assignments
+          </AssignmentHeading>
+          {assignments.map(({ shift, original }, index) => (
+            <div className="request-assignment" key={index}>
+              <p className="request-person">{original}</p>
+              <AssignmentDetails value={shift} />
+            </div>
+          ))}
         </div>
-      )}
-      {row.note && <p className="break-words">Request note · {row.note}</p>}
-      {row.manager_response && (
-        <p className="break-words">Manager response · {row.manager_response}</p>
-      )}
+        <div className="request-comparison-panel request-proposed">
+          <AssignmentHeading className="employee-assignment-title">
+            {row.status === 'approved'
+              ? 'Assignments at approval'
+              : 'Proposed assignments'}
+          </AssignmentHeading>
+          {assignments.map(({ shift, proposed }, index) => (
+            <div className="request-assignment" key={index}>
+              <p className="request-person">{proposed}</p>
+              <AssignmentDetails value={shift} />
+            </div>
+          ))}
+          {row.request_type === 'swap' && !row.target_snapshot && (
+            <p className="requests-guidance">
+              No counterpart shift was selected.
+            </p>
+          )}
+        </div>
+      </div>
+      {row.note && <p>Request note · {row.note}</p>}
+      {row.manager_response && <p>Manager response · {row.manager_response}</p>}
     </>
   )
 }
@@ -86,7 +145,16 @@ export function PersonalShiftChanges({
   organisationId,
   onExpired,
   shifts,
-}: Props & { shifts: PersonalShift[] }) {
+  shiftsLoading = false,
+  shiftsFailed = false,
+  standalone = false,
+}: Props & {
+  shifts: PersonalShift[]
+  shiftsLoading?: boolean
+  shiftsFailed?: boolean
+  standalone?: boolean
+}) {
+  const SectionHeading = standalone ? 'h2' : 'h4'
   const [lists, setLists] = useState<{
     incoming: ShiftChange[]
     outgoing: ShiftChange[]
@@ -96,6 +164,10 @@ export function PersonalShiftChanges({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const feedback = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (message) feedback.current?.focus()
+  }, [message])
   const [proposal, setProposal] = useState<
     Parameters<typeof shiftChangeApi.create>[1] | null
   >(null)
@@ -144,7 +216,10 @@ export function PersonalShiftChanges({
       setError('Select one of your shifts and a colleague.')
       return
     }
-    if (reserved.has(source_shift_id)) {
+    if (
+      !shifts.some((shift) => shift.id === source_shift_id) ||
+      reserved.has(source_shift_id)
+    ) {
       setError(
         'This shift already has an active request. Check Incoming or Outgoing requests.',
       )
@@ -207,21 +282,33 @@ export function PersonalShiftChanges({
   }
 
   return (
-    <section className={card} aria-label="My shift requests">
-      <h3 className="font-serif text-2xl">My shift requests</h3>
-      <p id="shift-request-explanation">
-        Colleague acceptance leaves the roster unchanged until a manager
-        approves. Reopen or refresh to see updates.
-      </p>
+    <section className="employee-shift-requests" aria-label="My shift requests">
+      {!standalone && (
+        <h3 className="font-serif text-2xl">My shift requests</h3>
+      )}
+      <div className="requests-toolbar">
+        <p id="shift-request-explanation" className="requests-guidance">
+          The roster changes after manager approval.
+        </p>
+        <button
+          type="button"
+          className="roster-control"
+          disabled={busy}
+          onClick={reload}
+        >
+          <Icon name="history" /> Refresh requests
+        </button>
+      </div>
       {error && (
-        <p role="alert" className="text-[#852a24]">
+        <p role="alert" className="request-blocker">
           {error}
         </p>
       )}
-      {message && <p role="status">{message}</p>}
-      <button className={linkClass} disabled={busy} onClick={reload}>
-        Refresh requests
-      </button>
+      {message && (
+        <p role="status" ref={feedback} tabIndex={-1}>
+          {message}
+        </p>
+      )}
       {!lists && !error && <p role="status">Loading shift requests…</p>}
       {lists && (
         <>
@@ -234,40 +321,36 @@ export function PersonalShiftChanges({
               ['incoming-shift-requests', 'Incoming requests'],
               ['outgoing-shift-requests', 'Outgoing requests'],
             ].map(([id, label]) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className="rounded-lg border border-[#cbd8cc] px-3 py-2 font-semibold"
-              >
+              <a key={id} href={`#${id}`} className="roster-control">
                 {label}
               </a>
             ))}
           </nav>
           <section
             aria-labelledby="create-shift-request"
-            className="space-y-3 border-t border-[#cbd8cc] pt-4"
+            className="dashboard-panel employee-form"
           >
-            <h4
+            <SectionHeading
               id="create-shift-request"
               tabIndex={-1}
-              className="font-serif text-xl"
+              className="employee-section-title"
             >
               Create a request
-            </h4>
+            </SectionHeading>
             {shifts.some((shift) => reserved.has(shift.id)) && (
-              <p className="rounded-lg bg-[#eef3e9] p-3">
+              <p className="request-warning">
                 Shifts with active requests are unavailable for new requests.
                 Check Incoming or Outgoing requests for their status.
               </p>
             )}
-            {shifts.length === 0 && (
+            {shifts.length === 0 && !shiftsLoading && !shiftsFailed && (
               <p>No assigned shifts to request for this week.</p>
             )}
             {shifts.length > 0 && (
               <form
                 ref={proposalForm}
                 onSubmit={review}
-                className={proposal ? 'hidden' : 'grid gap-3 sm:grid-cols-2'}
+                className={proposal ? 'hidden' : 'employee-proposal-fields'}
                 aria-describedby="shift-request-explanation"
                 aria-busy={busy}
                 noValidate
@@ -323,7 +406,7 @@ export function PersonalShiftChanges({
             )}
             {proposal && (
               <section
-                className="space-y-2"
+                className="employee-confirmation"
                 aria-labelledby="confirm-shift-request-title"
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') cancelProposal()
@@ -362,7 +445,7 @@ export function PersonalShiftChanges({
                     )
                   }
                 >
-                  Send request
+                  {busy ? 'Sending request…' : 'Send request'}
                 </button>{' '}
                 <button
                   className={linkClass}
@@ -374,97 +457,100 @@ export function PersonalShiftChanges({
               </section>
             )}
           </section>
-          <section
-            aria-labelledby="incoming-shift-requests"
-            className="space-y-3 border-t border-[#cbd8cc] pt-4"
-          >
-            <h4
-              id="incoming-shift-requests"
-              tabIndex={-1}
-              className="font-serif text-xl"
+          <div className="employee-request-columns">
+            <section
+              aria-labelledby="incoming-shift-requests"
+              className="employee-history"
             >
-              Incoming requests
-            </h4>
-            {!lists.incoming.length && <p>No incoming requests.</p>}
-            <ul className="space-y-2">
-              {lists.incoming.map((row) => (
-                <li key={row.id} className={card}>
-                  <RequestDetails row={row} />
-                  {row.status === 'pending_target' &&
-                    responding?.id !== row.id && (
+              <SectionHeading
+                id="incoming-shift-requests"
+                tabIndex={-1}
+                className="employee-section-title"
+              >
+                Incoming requests
+              </SectionHeading>
+              {!lists.incoming.length && <p>No incoming requests.</p>}
+              <ul className="space-y-2">
+                {lists.incoming.map((row) => (
+                  <li key={row.id} className="dashboard-panel request-row">
+                    <PersonalRequestDetails row={row} standalone={standalone} />
+                    {row.status === 'pending_target' &&
+                      responding?.id !== row.id && (
+                        <button
+                          className="roster-control"
+                          disabled={busy}
+                          onClick={() => setResponding(row)}
+                        >
+                          Respond
+                        </button>
+                      )}
+                    {responding?.id === row.id &&
+                      row.status === 'pending_target' && (
+                        <TargetResponse
+                          organisationId={organisationId}
+                          row={row}
+                          reserved={reserved}
+                          busy={busy}
+                          onExpired={onExpired}
+                          onCancel={() => setResponding(null)}
+                          onDecide={(decision, shift) =>
+                            void mutate(
+                              () =>
+                                shiftChangeApi.respond(
+                                  organisationId,
+                                  row.id,
+                                  decision,
+                                  shift,
+                                ),
+                              decision === 'accept'
+                                ? 'Accepted. Awaiting manager approval.'
+                                : 'Request declined.',
+                            )
+                          }
+                        />
+                      )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+            <section
+              aria-labelledby="outgoing-shift-requests"
+              className="employee-history"
+            >
+              <SectionHeading
+                id="outgoing-shift-requests"
+                tabIndex={-1}
+                className="employee-section-title"
+              >
+                Outgoing requests
+              </SectionHeading>
+              {!lists.outgoing.length && <p>No outgoing requests.</p>}
+              <ul className="space-y-2">
+                {lists.outgoing.map((row) => (
+                  <li key={row.id} className="dashboard-panel request-row">
+                    <PersonalRequestDetails row={row} standalone={standalone} />
+                    {(row.status === 'pending_target' ||
+                      row.status === 'pending_manager') && (
                       <button
-                        className={linkClass}
+                        className="roster-control request-decline"
                         disabled={busy}
-                        onClick={() => setResponding(row)}
+                        onClick={() => {
+                          if (window.confirm('Withdraw this shift request?'))
+                            void mutate(
+                              () =>
+                                shiftChangeApi.withdraw(organisationId, row.id),
+                              'Request withdrawn.',
+                            )
+                        }}
                       >
-                        Respond
+                        Withdraw request
                       </button>
                     )}
-                  {responding?.id === row.id &&
-                    row.status === 'pending_target' && (
-                      <TargetResponse
-                        organisationId={organisationId}
-                        row={row}
-                        busy={busy}
-                        onExpired={onExpired}
-                        onCancel={() => setResponding(null)}
-                        onDecide={(decision, shift) =>
-                          void mutate(
-                            () =>
-                              shiftChangeApi.respond(
-                                organisationId,
-                                row.id,
-                                decision,
-                                shift,
-                              ),
-                            decision === 'accept'
-                              ? 'Accepted. Awaiting manager approval.'
-                              : 'Request declined.',
-                          )
-                        }
-                      />
-                    )}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section
-            aria-labelledby="outgoing-shift-requests"
-            className="space-y-3 border-t border-[#cbd8cc] pt-4"
-          >
-            <h4
-              id="outgoing-shift-requests"
-              tabIndex={-1}
-              className="font-serif text-xl"
-            >
-              Outgoing requests
-            </h4>
-            {!lists.outgoing.length && <p>No outgoing requests.</p>}
-            <ul className="space-y-2">
-              {lists.outgoing.map((row) => (
-                <li key={row.id} className={card}>
-                  <RequestDetails row={row} />
-                  {(row.status === 'pending_target' ||
-                    row.status === 'pending_manager') && (
-                    <button
-                      className={linkClass}
-                      disabled={busy}
-                      onClick={() => {
-                        if (window.confirm('Withdraw this shift request?'))
-                          void mutate(
-                            () =>
-                              shiftChangeApi.withdraw(organisationId, row.id),
-                            'Request withdrawn.',
-                          )
-                      }}
-                    >
-                      Withdraw request
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
         </>
       )}
     </section>
@@ -474,12 +560,14 @@ export function PersonalShiftChanges({
 function TargetResponse({
   organisationId,
   row,
+  reserved,
   busy,
   onExpired,
   onCancel,
   onDecide,
 }: Props & {
   row: ShiftChange
+  reserved: ReadonlySet<string | null>
   busy: boolean
   onCancel: () => void
   onDecide: (decision: 'accept' | 'decline', shift?: string) => void
@@ -487,6 +575,7 @@ function TargetResponse({
   const swap = row.request_type === 'swap'
   const [shifts, setShifts] = useState<PersonalShift[] | null>(null)
   const [choice, setChoice] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
   useEffect(() => {
     if (!swap) return
@@ -499,12 +588,29 @@ function TargetResponse({
         if (!controller.signal.aborted) report(cause, onExpired, setError)
       })
     return () => controller.abort()
-  }, [organisationId, row.week_start_date, swap, onExpired])
+  }, [organisationId, row.week_start_date, swap, onExpired, attempt])
 
   return (
     <div className="space-y-2">
       <p>Accepting sends this request to a manager for final approval.</p>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <div className="space-y-2">
+          <p role="alert" className="request-blocker">
+            {error}
+          </p>
+          <button
+            type="button"
+            className="roster-control"
+            disabled={busy}
+            onClick={() => {
+              setError('')
+              setAttempt(attempt + 1)
+            }}
+          >
+            Retry eligible shifts
+          </button>
+        </div>
+      )}
       {swap && !shifts && !error && (
         <p role="status">Loading your eligible shifts…</p>
       )}
@@ -519,8 +625,13 @@ function TargetResponse({
           >
             <option value="">Choose your shift in this week</option>
             {shifts.map((shift) => (
-              <option value={shift.id} key={shift.id}>
+              <option
+                value={shift.id}
+                key={shift.id}
+                disabled={reserved.has(shift.id)}
+              >
                 {shiftLabel(shift)}
+                {reserved.has(shift.id) && ' · Active request'}
               </option>
             ))}
           </select>
@@ -532,19 +643,19 @@ function TargetResponse({
       <div className="flex flex-wrap gap-3">
         <button
           className={buttonClass}
-          disabled={busy || (swap && !choice)}
+          disabled={busy || (swap && (!choice || reserved.has(choice)))}
           onClick={() => onDecide('accept', swap ? choice : undefined)}
         >
           Accept request
         </button>
         <button
-          className={linkClass}
+          className="roster-control request-decline"
           disabled={busy}
           onClick={() => onDecide('decline')}
         >
           Decline request
         </button>
-        <button className={linkClass} disabled={busy} onClick={onCancel}>
+        <button className="roster-control" disabled={busy} onClick={onCancel}>
           Cancel response
         </button>
       </div>

@@ -1,0 +1,148 @@
+.employee-workflow .dashboard-hero::after {
+  background-image: url('/brand/cafe-cup.webp');
+}
+
+.employee-workflow :is(input, select),
+.employee-shift-requests :is(input, select) {
+  border-color: var(--premium-line);
+}
+
+.employee-form,
+.employee-history,
+.employee-shift-requests {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.employee-form {
+  justify-items: start;
+}
+
+.employee-form fieldset,
+.employee-proposal-fields {
+  width: 100%;
+}
+
+.employee-history > h2 {
+  font-size: clamp(1.25rem, 1.8vw, 1.65rem);
+  font-weight: 780;
+  letter-spacing: -0.025em;
+}
+
+.employee-time-off-layout,
+.employee-request-columns {
+  display: grid;
+  align-items: start;
+  gap: var(--premium-gap);
+}
+
+.employee-time-off-layout {
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+}
+
+.employee-history-status {
+  justify-self: start;
+}
+
+.availability-summary,
+.availability-day-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.65rem;
+}
+
+.availability-week {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--premium-gap);
+}
+
+.availability-day {
+  min-inline-size: 0;
+  padding: 0.6rem 0.9rem 0.8rem;
+}
+
+.availability-day legend {
+  padding-inline: 0.4rem;
+  font-weight: 750;
+}
+
+.availability-day .roster-control {
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+}
+
+.availability-interval {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.45rem 0.65rem;
+  margin-block: 0.4rem;
+}
+
+.employee-proposal-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.employee-confirmation {
+  width: 100%;
+  padding: 1rem;
+  border-radius: var(--premium-radius);
+  background: var(--review-surface);
+}
+
+.employee-confirmation > * + * {
+  margin-top: 0.45rem;
+}
+
+.employee-confirmation > button {
+  min-height: 2.75rem;
+  margin-right: 0.65rem;
+}
+
+.employee-section-title {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.employee-request-title,
+.employee-assignment-title {
+  margin-bottom: 0.35rem;
+  font-weight: 750;
+}
+
+.employee-shift-requests fieldset,
+.employee-shift-requests label {
+  min-width: 0;
+}
+
+.employee-shift-requests [role='status'] {
+  color: var(--premium-muted);
+}
+
+@media (width < 64rem) {
+  .employee-time-off-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .availability-interval {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .availability-interval button {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 48rem) {
+  .availability-week,
+  .employee-proposal-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

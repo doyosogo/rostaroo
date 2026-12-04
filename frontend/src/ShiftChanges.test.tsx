@@ -420,3 +420,55 @@ it('shows an empty consented queue with no decision controls', async () => {
     screen.queryByRole('button', { name: /Approve shift change/ }),
   ).toBeNull()
 })
+
+it('shows both sides of an approved swap and identifies who declined other requests', async () => {
+  const offered = {
+    ...row.source_snapshot,
+    shift_date: '2030-01-08',
+    assigned_user_id: member.id,
+  }
+  const approved = {
+    ...consented,
+    status: 'approved' as const,
+    target_snapshot: offered,
+  }
+  mockPersonal(
+    [],
+    [
+      approved,
+      { ...row, id: 'colleague-declined', status: 'declined' },
+      { ...consented, id: 'manager-declined', status: 'declined' },
+    ],
+  )
+  personal([])
+  const comparison = within(
+    (await screen.findByText('Assignments at approval')).parentElement!,
+  )
+  expect(comparison.getByText('target@example.com')).toBeTruthy()
+  expect(comparison.getByText('requester@example.com')).toBeTruthy()
+  expect(comparison.getByText(/8 Jan 2030/)).toBeTruthy()
+  expect(screen.getByText('Declined by the colleague')).toBeTruthy()
+  expect(screen.getByText('Declined by a manager')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Withdraw request' })).toBeNull()
+  expect(
+    screen.queryByRole('button', { name: 'Approve shift change' }),
+  ).toBeNull()
+})
+
+it('recovers a failed personal queue load without showing misleading empty lists', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(reply({ detail: 'Request queue unavailable.' }, 403))
+    .mockResolvedValueOnce(reply([]))
+    .mockResolvedValueOnce(reply([]))
+  reloadPersonal(fetchMock)
+  vi.stubGlobal('fetch', fetchMock)
+  personal([])
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Request queue unavailable.',
+  )
+  expect(screen.queryByText('No incoming requests.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh requests' }))
+  expect(await screen.findByText('No incoming requests.')).toBeTruthy()
+  expect(screen.getByText('No outgoing requests.')).toBeTruthy()
+})
