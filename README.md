@@ -1,10 +1,20 @@
 # Rostaroo
 
+<p align="center">
+  <img src="docs/screenshots/rostaroo_logo.png" alt="Rostaroo kangaroo logo and wordmark on yellow" width="220">
+</p>
+
 Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaide. It gives owners, managers and employees a shared place to plan weekly rosters, communicate availability and review changes to published shifts.
 
-![Rostaroo public landing page](docs/screenshots/landing.webp)
+[![CI status on main](https://github.com/doyosogo/rostaroo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/doyosogo/rostaroo/actions/workflows/ci.yml)
 
-## What you can try
+## Product preview
+
+![Manager dashboard for Banksia Café with a published roster and requests awaiting review](docs/screenshots/premium/desktop/manager-dashboard.webp)
+
+Screens captured from the current Rostaroo application with synthetic Banksia Café data in a fresh PostgreSQL database. [Reproduce the gallery locally](docs/demo-walkthrough.md#reproduce-the-readme-gallery).
+
+## Features
 
 - **Team setup** — create an organisation, become its owner and invite staff. Owners can invite employees or managers. Managers can invite employees.
 - **Desktop scheduling** — build a weekly draft in an employee-by-day grid. Filter team members, see availability and approved time off, review scheduling warnings and publish assignments.
@@ -12,30 +22,89 @@ Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaid
 - **Mobile employee rota** — use bottom navigation to see your next published shift, browse the weekly rota and review changes to your own assignments.
 - **Time off and shift changes** — request full-day time off, propose cover or a same-week swap, and review requests before assignments change.
 
-## Screenshots
-
-Captured in headless Chrome from the running app, backed by a freshly migrated PostgreSQL database with synthetic Banksia Café Demo data.
+## Desktop experience
 
 ### Weekly roster
 
-![Desktop weekly roster with employee rows, published shifts and availability across seven days](docs/screenshots/weekly-roster.webp)
+![Published weekly roster with employee assignments and availability across seven days](docs/screenshots/premium/desktop/weekly-roster.webp)
 
-### Manager dashboard
+### My Shifts
 
-![Manager dashboard with the Banksia Café workspace, team count and current roster status](docs/screenshots/manager-dashboard.webp)
+![Employee weekly schedule with an upcoming shift, scheduled hours and daily assignments](docs/screenshots/premium/desktop/my-shifts.webp)
 
-### Time-off and shift management
+<details>
+<summary>Public landing and login</summary>
 
-[Time-off review](docs/screenshots/time-off-management.webp) and [cover approval with assignment comparison](docs/screenshots/shift-changes.webp).
+![Rostaroo landing page with café photography and account actions](docs/screenshots/premium/desktop/landing.webp)
 
-### Mobile employee experience
+![Rostaroo login form with blank fields and café artwork](docs/screenshots/premium/desktop/login.webp)
+
+</details>
+
+<details>
+<summary>Team, availability and manager approvals</summary>
+
+![Team directory with four synthetic members and an invitation form](docs/screenshots/premium/desktop/team-management.webp)
+
+![Weekly employee availability with submitted hours and missing days](docs/screenshots/premium/desktop/team-availability.webp)
+
+![Manager view of pending and approved time off](docs/screenshots/premium/desktop/time-off-management.webp)
+
+![Manager queue with consented cover and swap proposals](docs/screenshots/premium/desktop/shift-change-management.webp)
+
+![Manager comparison of original and proposed assignments for a swap](docs/screenshots/premium/desktop/shift-change-review.webp)
+
+</details>
+
+<details>
+<summary>Employee availability, time off and shift requests</summary>
+
+![Employee recurring availability editor with saved weekdays and time intervals](docs/screenshots/premium/desktop/my-availability.webp)
+
+![Employee time-off form and pending request history](docs/screenshots/premium/desktop/my-time-off.webp)
+
+![Employee outgoing cover and swap requests with assignment comparisons](docs/screenshots/premium/desktop/cover-and-swaps.webp)
+
+</details>
+
+## Mobile experience
 
 <p>
-  <img src="docs/screenshots/employee-mobile-dashboard.webp" width="235" alt="Mobile employee home with the next published shift and personal shortcuts">
-  <img src="docs/screenshots/employee-mobile-rota.webp" width="235" alt="Mobile weekly rota showing the featured shift, scheduled hours and bottom navigation">
+  <a href="docs/screenshots/premium/mobile/my-shifts.webp"><img src="docs/screenshots/premium/mobile/my-shifts.webp" width="220" alt="Mobile My Shifts with a featured assignment, scheduled hours and bottom navigation"></a>
+  <a href="docs/screenshots/premium/mobile/weekly-roster.webp"><img src="docs/screenshots/premium/mobile/weekly-roster.webp" width="220" alt="Mobile manager roster with the day picker set to Thursday"></a>
+  <a href="docs/screenshots/premium/mobile/manager-dashboard.webp"><img src="docs/screenshots/premium/mobile/manager-dashboard.webp" width="220" alt="Mobile manager dashboard with roster shortcuts and metrics"></a>
 </p>
 
-[View the extended mobile rota](docs/screenshots/employee-mobile-rota-detail.webp) or [reproduce these captures locally](docs/demo-walkthrough.md#reproduce-the-readme-gallery).
+<details>
+<summary>Employee home, calendar and requests</summary>
+
+<p>
+  <a href="docs/screenshots/premium/mobile/employee-dashboard.webp"><img src="docs/screenshots/premium/mobile/employee-dashboard.webp" width="220" alt="Employee mobile home with the next published shift and shortcuts"></a>
+  <a href="docs/screenshots/premium/mobile/calendar.webp"><img src="docs/screenshots/premium/mobile/calendar.webp" width="220" alt="Mobile personal calendar showing the week's published assignments"></a>
+  <a href="docs/screenshots/premium/mobile/my-availability.webp"><img src="docs/screenshots/premium/mobile/my-availability.webp" width="220" alt="Mobile employee availability editor showing saved hours"></a>
+</p>
+
+<p>
+  <a href="docs/screenshots/premium/mobile/my-time-off.webp"><img src="docs/screenshots/premium/mobile/my-time-off.webp" width="220" alt="Employee mobile time-off history with a pending request"></a>
+  <a href="docs/screenshots/premium/mobile/cover-and-swaps.webp"><img src="docs/screenshots/premium/mobile/cover-and-swaps.webp" width="220" alt="Employee mobile outgoing swap with its original and proposed assignments"></a>
+</p>
+
+</details>
+
+<details>
+<summary>Public pages and manager review on mobile</summary>
+
+<p>
+  <a href="docs/screenshots/premium/mobile/landing.webp"><img src="docs/screenshots/premium/mobile/landing.webp" width="220" alt="Rostaroo mobile landing page with registration and login actions"></a>
+  <a href="docs/screenshots/premium/mobile/login.webp"><img src="docs/screenshots/premium/mobile/login.webp" width="220" alt="Rostaroo mobile login form with blank fields"></a>
+</p>
+
+<p>
+  <a href="docs/screenshots/premium/mobile/manager-menu.webp"><img src="docs/screenshots/premium/mobile/manager-menu.webp" width="220" alt="Expanded mobile manager menu with personal and management navigation"></a>
+  <a href="docs/screenshots/premium/mobile/shift-change-review.webp"><img src="docs/screenshots/premium/mobile/shift-change-review.webp" width="220" alt="Stacked mobile cover review with original and proposed assignments and decision controls"></a>
+</p>
+
+</details>
 
 ## Reviewer guide
 

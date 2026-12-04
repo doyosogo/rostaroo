@@ -66,7 +66,7 @@ Use the desktop sidebar or, on a phone, the bottom navigation. For a manager, **
 
 ## Reproduce the README gallery
 
-Install the project's frontend and backend dependencies using the [local setup guide](../README.md#local-setup). Start the local Docker engine. The capture script starts its own PostgreSQL 17 container, API and Vite server on dynamically assigned loopback ports and stops them on exit. The capture needs no running development services or local database credentials.
+Install the project's frontend and backend dependencies using the [local setup guide](../README.md#local-setup). Start the local Docker engine. The capture script starts its own PostgreSQL 17 container and API on dynamically assigned loopback ports. It applies Alembic migrations, makes a fresh Vite production build in a temporary directory, and serves that build using a separate preview server. On exit it stops those services and removes its temporary build. The capture needs no running development services or local database credentials.
 
 From the repository root, install the screenshot tools into a separate temporary Python environment:
 
@@ -89,4 +89,4 @@ Alternatively, install Playwright's bundled Chromium and run without the channel
 "$capture_tools/bin/python" scripts/capture_portfolio.py
 ```
 
-The script uses fresh browser contexts, sets the timezone to Australia/Adelaide and sets the browser clock to Monday morning of the freshly seeded week so upcoming shifts stay reproducible. The browser uses synthetic accounts from the guarded demo seed. The script generates a disposable password unless `ROSTAROO_DEMO_PASSWORD` is provided through private local environment configuration. It captures the public landing page and seeded manager and employee views. It writes lossless WebP images to `docs/screenshots/` after all views are captured. Inspect the regenerated images before including them in a commit.
+The script uses fresh browser contexts, sets the timezone to Australia/Adelaide and sets the browser clock to Monday morning of the freshly seeded week so upcoming shifts stay reproducible. The browser uses synthetic accounts from the guarded demo seed. The script generates a disposable password unless `ROSTAROO_DEMO_PASSWORD` is provided through private local environment configuration. It also creates and consents to a swap through the employee UI in the disposable database. It captures the public pages and the populated manager and employee views at 1586 px desktop width and 390 × 844 px mobile size. It writes lossless WebP images to `docs/screenshots/premium/desktop/` and `docs/screenshots/premium/mobile/` after all views are captured. Inspect the regenerated images before including them in a commit.
