@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Organisation, TimeOffRequest } from './api'
 import { OrganisationDashboard } from './Team'
@@ -133,15 +139,17 @@ it.each([
       .mockReturnValueOnce(true)
     open(role, true)
     expect(await screen.findByText(/staff@example.com/)).toBeTruthy()
+    edit('Optional decision note', '  Roster reviewed.  ')
     const button = screen.getByRole('button', { name: action })
     fireEvent.click(button)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     fireEvent.click(button)
     expect(await screen.findByText(`Request ${result}.`)).toBeTruthy()
     expect(await screen.findByText('No requests match this view.')).toBeTruthy()
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).status).toBe(
-      result,
-    )
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({
+      status: result,
+      manager_response: 'Roster reviewed.',
+    })
   },
 )
 
@@ -168,4 +176,62 @@ it('shows approval conflicts and can load upcoming approved time off', async () 
   expect(await screen.findByText('approved')).toBeTruthy()
   expect(fetchMock.mock.calls[2][0]).toMatch(/upcoming=true$/)
   expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+})
+
+it('derives scoped counts and filters resolved requests without offering decisions', async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+    json(200, [
+      review,
+      {
+        ...review,
+        id: 'approved',
+        status: 'approved',
+        manager_response: 'Enjoy the break.',
+      },
+      {
+        ...review,
+        id: 'declined',
+        status: 'declined',
+        manager_response: 'Please choose another day.',
+      },
+    ]),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  open('owner', true)
+  const totals = within(
+    await screen.findByLabelText('Reviewable time-off requests'),
+  )
+  for (const label of [
+    'Pending requests',
+    'Approved requests',
+    'Declined requests',
+  ]) {
+    expect(totals.getByText(label).parentElement?.textContent).toBe(`${label}1`)
+  }
+  edit('Show requests', 'approved')
+  expect(screen.getByText(/Enjoy the break/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+  edit('Show requests', 'declined')
+  expect(screen.getByText(/Please choose another day/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+it('retries a failed reviewer load without showing misleading totals', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        json(403, { detail: 'Team management is required.' }),
+      )
+      .mockResolvedValueOnce(json(200, [])),
+  )
+  open('owner', true)
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Team management is required.',
+  )
+  expect(screen.queryByLabelText('Reviewable time-off requests')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('No requests match this view.')).toBeTruthy()
 })

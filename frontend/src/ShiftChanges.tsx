@@ -1,3 +1,8 @@
+import { WorkspacePageHeader } from './WorkspacePageHeader'
+import { TeamMetric } from './TeamPresentation'
+import { RequestStatus } from './RequestPresentation'
+import { Icon } from './Icon'
+import { accountName } from './workspaceIdentity'
 import { ReviewHeading } from './ReviewHeading'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -12,8 +17,6 @@ import type {
 import { buttonClass, errorMessage, fieldClass, linkClass } from './Forms'
 import { AssignmentDetails } from './RosterAmendments'
 
-const panel =
-  'space-y-4 rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-4 sm:p-7'
 const card = 'space-y-2 rounded-xl border border-[#cbd8cc] bg-white p-4'
 const statusText: Record<ShiftChange['status'], string> = {
   pending_target: 'Awaiting colleague',
@@ -563,6 +566,25 @@ export function ManageShiftChanges({
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const reviewTrigger = useRef<HTMLButtonElement>(null)
+  const reloadButton = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+
+  useEffect(() => {
+    if (selected || !restoreFocus.current) return
+    const trigger = reviewTrigger.current
+    if (trigger?.isConnected) trigger.focus()
+    else reloadButton.current?.focus()
+    restoreFocus.current = false
+  }, [selected])
+
+  function closeReview() {
+    if (busy) return
+    restoreFocus.current = true
+    setSelected('')
+    setReview(null)
+    setError('')
+  }
   const needsAck =
     review?.availability.some((status) => status !== 'within_hours') ?? false
 
@@ -602,7 +624,12 @@ export function ManageShiftChanges({
   }
 
   async function decide(decision: 'approve' | 'decline') {
-    if (!review?.can_decide) return
+    if (
+      !review?.can_decide ||
+      (decision === 'approve' &&
+        (review.conflicts.length > 0 || (needsAck && !ack)))
+    )
+      return
     if (
       !window.confirm(
         `${decision === 'approve' ? 'Approve' : 'Decline'} this shift change?`,
@@ -643,134 +670,251 @@ export function ManageShiftChanges({
     }
   }
 
+  const pending =
+    rows?.filter((row) => row.status === 'pending_manager').length ?? 0
+
   return (
-    <section className={panel} aria-label="Shift change requests">
-      <h2 className="font-serif text-3xl">Shift change requests</h2>
-      {error && (
-        <p role="alert" className="text-[#852a24]">
-          {error}
-        </p>
-      )}
-      {message && <p role="status">{message}</p>}
-      <button className={linkClass} onClick={reload} disabled={busy}>
-        Reload shift requests
-      </button>
-      {!rows && !error && <p role="status">Loading manager requests…</p>}
-      {rows?.length === 0 && <p>No consented requests to review.</p>}
-      <ul className="space-y-3">
-        {rows?.map((row) => (
-          <li className={card} key={row.id}>
-            <RequestDetails row={row} heading="h3" />
-            <p>Colleague consent recorded.</p>
-            <button
-              className={linkClass}
-              disabled={busy || selected === row.id}
-              onClick={() => {
-                setError('')
-                setReview(null)
-                setAck(false)
-                setResponse('')
-                setSelected(row.id)
-              }}
+    <section className="requests-page" aria-labelledby="shift-management-title">
+      <WorkspacePageHeader
+        eyebrow="Shift management"
+        title="Shift change requests"
+        headingId="shift-management-title"
+        context="Review cover and swaps after colleague consent."
+        contextIcon="cover"
+      />
+      <div className="requests-body">
+        {rows && (
+          <dl
+            className="team-metrics request-metrics"
+            aria-label="Consented shift change requests"
+          >
+            <TeamMetric
+              label="Awaiting manager review"
+              icon="availability"
+              tone="pending"
             >
-              Review request
-            </button>
-          </li>
-        ))}
-      </ul>
-      {selected && !review && !error && (
-        <p role="status">Loading assignment review…</p>
-      )}
-      {review && (
-        <section className={card} aria-labelledby="manager-shift-review-title">
-          <ReviewHeading id="manager-shift-review-title">
-            Proposed assignments
-          </ReviewHeading>
-          <div className="grid gap-3 xl:grid-cols-2">
-            <div className="rounded-lg border border-[#cbd8cc] p-3">
-              <h4 className="mb-2 font-semibold">Original assignments</h4>
-              <p>{review.request.requester_email}</p>
-              <AssignmentDetails value={review.request.source_snapshot} />
-              {review.request.target_snapshot && (
-                <div className="mt-2">
-                  <p>{review.request.target_email}</p>
-                  <AssignmentDetails value={review.request.target_snapshot} />
-                </div>
-              )}
-            </div>
-            <div className="space-y-3 rounded-lg border border-[#cbd8cc] p-3">
-              <h4 className="font-semibold">After approval</h4>
-              {review.proposed.map((shift, index) => (
-                <div key={index} className="break-words">
-                  <p>
-                    {shift.assigned_user_id === review.request.target_id
-                      ? review.request.target_email
-                      : review.request.requester_email}
-                  </p>
-                  <AssignmentDetails value={shift} />
-                  <p>
-                    {review.availability[index] !== 'within_hours' &&
-                      'Warning: '}
-                    {availabilityText[review.availability[index]]}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-          {review.conflicts.map((conflict) => (
-            <p
-              role="alert"
-              className="rounded-lg border border-[#852a24] p-3 text-[#852a24]"
-              key={conflict}
+              <strong>{pending}</strong>
+            </TeamMetric>
+            <TeamMetric label="Cover requests" icon="cover" tone="neutral">
+              <strong>
+                {rows.filter((row) => row.request_type === 'cover').length}
+              </strong>
+            </TeamMetric>
+            <TeamMetric label="Swap requests" icon="shifts" tone="neutral">
+              <strong>
+                {rows.filter((row) => row.request_type === 'swap').length}
+              </strong>
+            </TeamMetric>
+          </dl>
+        )}
+        <div className="requests-toolbar">
+          <h2>Consented requests</h2>
+          <button
+            type="button"
+            className="roster-control"
+            onClick={reload}
+            ref={reloadButton}
+            disabled={busy}
+          >
+            <Icon name="history" /> Reload shift requests
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="request-blocker">
+            {error}
+          </p>
+        )}
+        {message && <p role="status">{message}</p>}
+        {!rows && !error && <p role="status">Loading manager requests…</p>}
+        {rows?.length === 0 && (
+          <p className="dashboard-panel">No consented requests to review.</p>
+        )}
+        <ul className="requests-list">
+          {rows?.map((row) => (
+            <li
+              className="dashboard-panel request-row"
+              key={row.id}
+              data-resolved={row.status !== 'pending_manager'}
             >
-              <strong>Blocks approval:</strong> {conflict}
-            </p>
-          ))}
-          {review.can_decide && (
-            <>
-              {needsAck && (
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={ack}
-                    disabled={busy}
-                    onChange={(event) => setAck(event.target.checked)}
-                  />
-                  I acknowledge availability warnings.
-                </label>
-              )}
-              <label>
-                Optional manager response
-                <input
-                  className={fieldClass}
-                  value={response}
-                  maxLength={200}
-                  disabled={busy}
-                  onChange={(event) => setResponse(event.target.value)}
-                />
-              </label>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  className={buttonClass}
-                  disabled={
-                    busy || review.conflicts.length > 0 || (needsAck && !ack)
+              <div className="request-row-heading">
+                <span className="dashboard-icon" data-tone="review">
+                  <Icon name="cover" />
+                </span>
+                <h3>
+                  {row.request_type === 'cover' ? 'Shift cover' : 'Shift swap'}
+                </h3>
+                <RequestStatus
+                  tone={
+                    row.status === 'approved'
+                      ? 'scheduled'
+                      : row.status === 'pending_manager'
+                        ? 'pending'
+                        : row.status === 'stale' || row.status === 'declined'
+                          ? 'negative'
+                          : 'neutral'
                   }
-                  onClick={() => void decide('approve')}
                 >
-                  Approve shift change
-                </button>
-                <button
-                  className={linkClass}
-                  disabled={busy}
-                  onClick={() => void decide('decline')}
-                >
-                  Decline shift change
-                </button>
+                  {statusText[row.status]}
+                </RequestStatus>
               </div>
-            </>
-          )}
-        </section>
-      )}
+              <details className="request-identities">
+                <summary className="request-person capitalize">
+                  {accountName(row.requester_email)} →{' '}
+                  {accountName(row.target_email)}
+                </summary>
+                <p>Requester · {row.requester_email}</p>
+                <p>Colleague · {row.target_email}</p>
+              </details>
+              <div>
+                <strong>Requested shift</strong> ·{' '}
+                <AssignmentDetails value={row.source_snapshot} />
+              </div>
+              {row.target_snapshot && (
+                <div>
+                  <strong>Offered in return</strong> ·{' '}
+                  <AssignmentDetails value={row.target_snapshot} />
+                </div>
+              )}
+              {row.note && <p>Request note · {row.note}</p>}
+              {row.manager_response && (
+                <p>Manager response · {row.manager_response}</p>
+              )}
+              {row.target_accepted_at && (
+                <p className="requests-guidance">Colleague consent recorded.</p>
+              )}
+              <button
+                type="button"
+                className="roster-control"
+                disabled={busy || selected === row.id}
+                onClick={(event) => {
+                  reviewTrigger.current = event.currentTarget
+                  setError('')
+                  setReview(null)
+                  setAck(false)
+                  setResponse('')
+                  setSelected(row.id)
+                }}
+              >
+                Review request
+              </button>
+            </li>
+          ))}
+        </ul>
+        {selected && !review && !error && (
+          <p role="status">Loading assignment review…</p>
+        )}
+        {review && (
+          <section
+            className="dashboard-panel request-review"
+            aria-labelledby="manager-shift-review-title"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') closeReview()
+            }}
+          >
+            <ReviewHeading id="manager-shift-review-title">
+              Proposed assignments
+            </ReviewHeading>
+            <button
+              type="button"
+              className="roster-control"
+              disabled={busy}
+              onClick={closeReview}
+            >
+              Close review
+            </button>
+            <div className="request-comparison">
+              <div className="request-comparison-panel">
+                <h4 className="mb-2 font-semibold">Original assignments</h4>
+                <p className="request-person">
+                  {review.request.requester_email}
+                </p>
+                <AssignmentDetails value={review.request.source_snapshot} />
+                {review.request.target_snapshot && (
+                  <div className="mt-2">
+                    <p className="request-person">
+                      {review.request.target_email}
+                    </p>
+                    <AssignmentDetails value={review.request.target_snapshot} />
+                  </div>
+                )}
+              </div>
+              <div className="request-comparison-panel request-proposed">
+                <h4 className="font-semibold">After approval</h4>
+                {review.proposed.map((shift, index) => (
+                  <div key={index} className="request-assignment">
+                    <p className="request-person">
+                      {shift.assigned_user_id === review.request.target_id
+                        ? review.request.target_email
+                        : review.request.requester_email}
+                    </p>
+                    <AssignmentDetails value={shift} />
+                    <p
+                      className={
+                        review.availability[index] !== 'within_hours'
+                          ? 'request-warning'
+                          : 'requests-guidance'
+                      }
+                    >
+                      {review.availability[index] !== 'within_hours' &&
+                        'Warning: '}
+                      {availabilityText[review.availability[index]]}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {review.conflicts.map((conflict) => (
+              <p role="alert" className="request-blocker" key={conflict}>
+                <strong>Blocks approval:</strong> {conflict}
+              </p>
+            ))}
+            {review.can_decide && (
+              <div className="request-decision">
+                <h4>Manager decision</h4>
+                {needsAck && (
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ack}
+                      disabled={busy}
+                      onChange={(event) => setAck(event.target.checked)}
+                    />
+                    I acknowledge availability warnings.
+                  </label>
+                )}
+                <label>
+                  Optional manager response
+                  <input
+                    className={fieldClass}
+                    value={response}
+                    maxLength={200}
+                    disabled={busy}
+                    onChange={(event) => setResponse(event.target.value)}
+                  />
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    className={buttonClass}
+                    disabled={
+                      busy || review.conflicts.length > 0 || (needsAck && !ack)
+                    }
+                    onClick={() => void decide('approve')}
+                  >
+                    Approve shift change
+                  </button>
+                  <button
+                    className="roster-control request-decline"
+                    disabled={busy}
+                    onClick={() => void decide('decline')}
+                  >
+                    Decline shift change
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </div>
     </section>
   )
 }

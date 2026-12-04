@@ -340,3 +340,83 @@ it('labels a shift reserved by an active outgoing request and prevents another p
   expect(screen.getByText(/Check Incoming or Outgoing requests/)).toBeTruthy()
   expect(fetchMock).toHaveBeenCalledTimes(3)
 })
+
+it('shows both sides of a consented swap and keeps blocking conflicts visible after acknowledgement', async () => {
+  const target = {
+    ...row.source_snapshot,
+    assigned_user_id: member.id,
+    start: '13:00',
+    end: '16:00',
+    note: 'Counter service',
+  }
+  const swap = { ...consented, target_snapshot: target }
+  const cover = { ...consented, id: 'cover', request_type: 'cover' }
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(reply([swap, cover]))
+    .mockResolvedValueOnce(
+      reply({
+        ...review,
+        request: swap,
+        proposed: [
+          { ...swap.source_snapshot, assigned_user_id: member.id },
+          { ...target, assigned_user_id: row.requester_id },
+        ],
+        availability: ['outside_hours', 'within_hours'],
+        conflicts: ['The colleague has approved time off.'],
+      }),
+    )
+  vi.stubGlobal('fetch', fetchMock)
+  render(<ManageShiftChanges organisationId={org} onExpired={onExpired} />)
+  const opener = within(
+    (await screen.findByRole('heading', { name: 'Shift swap' })).closest('li')!,
+  ).getByRole('button', { name: 'Review request' })
+  expect(screen.getByRole('heading', { name: 'Shift cover' })).toBeTruthy()
+  fireEvent.click(opener)
+  const panel = within(
+    await screen.findByRole('region', { name: 'Proposed assignments' }),
+  )
+  const before = within(
+    panel.getByRole('heading', { name: 'Original assignments' }).parentElement!,
+  )
+  const after = within(
+    panel.getByRole('heading', { name: 'After approval' }).parentElement!,
+  )
+  for (const section of [before, after]) {
+    expect(section.getByText('target@example.com')).toBeTruthy()
+    expect(section.getByText('requester@example.com')).toBeTruthy()
+    expect(section.getByText('Counter service')).toBeTruthy()
+  }
+  expect(
+    after.getByText(/Warning: Outside submitted availability/),
+  ).toBeTruthy()
+  expect(panel.getByRole('alert').textContent).toContain('approved time off')
+  fireEvent.click(panel.getByRole('checkbox'))
+  expect(
+    panel.getByRole<HTMLButtonElement>('button', {
+      name: 'Approve shift change',
+    }).disabled,
+  ).toBe(true)
+  expect(
+    panel.getByRole<HTMLButtonElement>('button', {
+      name: 'Decline shift change',
+    }).disabled,
+  ).toBe(false)
+  fireEvent.keyDown(
+    panel.getByRole('heading', { name: 'Proposed assignments' }),
+    { key: 'Escape' },
+  )
+  expect(document.activeElement).toBe(opener)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+it('shows an empty consented queue with no decision controls', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockResolvedValueOnce(reply([])))
+  render(<ManageShiftChanges organisationId={org} onExpired={onExpired} />)
+  expect(
+    await screen.findByText('No consented requests to review.'),
+  ).toBeTruthy()
+  expect(
+    screen.queryByRole('button', { name: /Approve shift change/ }),
+  ).toBeNull()
+})

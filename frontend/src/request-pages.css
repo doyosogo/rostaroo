@@ -1,0 +1,250 @@
+.workspace-content > .requests-page {
+  background: var(--premium-canvas);
+  box-shadow: none;
+}
+
+.requests-page .dashboard-header {
+  min-height: 12.25rem;
+  padding: 2.8rem clamp(1rem, 3vw, 3rem) 1rem;
+}
+
+.requests-page .dashboard-hero {
+  width: 46%;
+}
+
+.requests-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--premium-gap);
+  padding: 0.85rem clamp(0.85rem, 1.8vw, 1.8rem) 2rem;
+}
+
+.request-metrics .team-metric {
+  min-height: 5.75rem;
+}
+
+.requests-toolbar,
+.request-row-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.requests-toolbar h2,
+.request-review > h3 {
+  font-size: clamp(1.25rem, 1.8vw, 1.65rem);
+  font-weight: 780;
+  letter-spacing: -0.025em;
+}
+
+.requests-toolbar label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.requests-toolbar select {
+  width: auto;
+  min-height: 2.75rem;
+  border-color: var(--premium-line);
+  border-radius: 999px;
+  background: var(--premium-card);
+}
+
+.requests-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.requests-list:empty {
+  display: none;
+}
+
+.request-row {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.request-row[data-resolved='true'] {
+  box-shadow: none;
+}
+
+.request-row-heading {
+  justify-content: flex-start;
+  margin-bottom: 0.25rem;
+}
+
+.request-row-heading > :is(h3, div) {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.request-row-heading h3,
+.request-person {
+  font-size: 1rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.request-row-heading .dashboard-icon {
+  width: 2.45rem;
+}
+
+.request-row > button,
+.request-review > button {
+  justify-self: start;
+}
+
+.request-status {
+  text-transform: capitalize;
+  white-space: normal;
+}
+
+.request-status[data-tone='scheduled'] {
+  background: var(--scheduled-surface);
+  color: var(--scheduled-ink);
+}
+
+.request-status[data-tone='neutral'] {
+  background: var(--neutral-tint);
+  color: var(--premium-muted);
+}
+
+.request-status[data-tone='negative'],
+.request-blocker {
+  background: var(--unavailable-surface);
+  color: var(--unavailable-ink);
+}
+
+.requests-guidance {
+  color: var(--premium-muted);
+  font-size: 0.875rem;
+}
+
+.request-review,
+.request-decision {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.request-decision {
+  margin-top: 0.45rem;
+  border-top: 1px solid var(--premium-line);
+  padding-top: 0.75rem;
+}
+
+.request-decision h4,
+.request-comparison-panel h4 {
+  font-weight: 750;
+}
+
+.request-decision input:not([type='checkbox']) {
+  max-width: 34rem;
+  border-color: var(--premium-line);
+}
+
+.request-identities summary {
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+
+.request-comparison-panel time {
+  font-weight: 650;
+}
+
+.request-decision label:has(input[type='checkbox']) {
+  min-height: 2.75rem;
+}
+
+.request-decline {
+  color: var(--unavailable-ink);
+}
+
+.request-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--premium-gap);
+}
+
+.request-comparison-panel {
+  padding: clamp(0.8rem, 1.3vw, 1.2rem);
+  border: 1px solid var(--premium-line);
+  border-radius: 1rem;
+  background: var(--premium-card);
+}
+
+.request-comparison-panel h4 {
+  margin-bottom: 0.4rem;
+}
+
+.request-proposed {
+  background: var(--review-surface);
+}
+
+.request-proposed h4 {
+  color: var(--review-ink);
+}
+
+.request-assignment + .request-assignment {
+  margin-top: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--premium-line);
+}
+
+.request-warning,
+.request-blocker {
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.65rem;
+  font-size: 0.875rem;
+}
+
+.request-warning {
+  margin-top: 0.35rem;
+  background: var(--pending-surface);
+  color: var(--pending-ink);
+}
+
+@media (width < 64rem) {
+  .request-comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 48rem) {
+  .requests-page .dashboard-header {
+    min-height: 0;
+    padding: 1rem 0.85rem;
+  }
+
+  .requests-page .dashboard-hero {
+    width: 26%;
+  }
+
+  .requests-page .dashboard-heading {
+    width: 83%;
+  }
+
+  .request-metrics:not(.team-availability-metrics) > :nth-child(2) {
+    grid-column: auto;
+    grid-row: auto;
+    flex-direction: column;
+  }
+
+  .request-metrics > :first-child {
+    grid-column: 1 / -1;
+    flex-direction: row;
+  }
+
+  .request-metrics .team-metric {
+    min-height: 0;
+  }
+
+  .requests-toolbar .roster-control,
+  .request-row .roster-control,
+  .request-review .roster-control {
+    min-height: 2.75rem;
+  }
+}

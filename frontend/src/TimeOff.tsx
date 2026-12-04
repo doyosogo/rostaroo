@@ -1,3 +1,8 @@
+import { WorkspacePageHeader } from './WorkspacePageHeader'
+import { TeamMetric } from './TeamPresentation'
+import { RequestStatus, requestDate } from './RequestPresentation'
+import { Icon } from './Icon'
+import { accountName } from './workspaceIdentity'
 import { ReviewHeading } from './ReviewHeading'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -12,7 +17,13 @@ const card = 'space-y-2 rounded-xl border border-[#cbd8cc] bg-white p-4'
 type Props = { organisationId: string; onExpired: () => void }
 type Filter = TimeOffStatus | 'all' | 'upcoming'
 
-function RequestDetails({ row }: { row: TimeOffRequest }) {
+function RequestDetails({
+  row,
+  showStatus = true,
+}: {
+  row: TimeOffRequest
+  showStatus?: boolean
+}) {
   return (
     <>
       <p className="font-semibold">
@@ -28,8 +39,12 @@ function RequestDetails({ row }: { row: TimeOffRequest }) {
             </time>
           </>
         )}
-        {' · '}
-        <span className="capitalize">{row.status}</span>
+        {showStatus && (
+          <>
+            {' '}
+            · <span className="capitalize">{row.status}</span>
+          </>
+        )}
       </p>
       {row.employee_note && (
         <p className="break-words">Request note · {row.employee_note}</p>
@@ -215,11 +230,23 @@ export function TimeOffManagement({
   initialRequestId,
 }: Props & { initialRequestId?: string }) {
   const [filter, setFilter] = useState<Filter>('pending')
+  const upcoming = filter === 'upcoming'
   const load = useCallback(
-    (signal: AbortSignal) => timeOffApi.review(organisationId, filter, signal),
-    [organisationId, filter],
+    (signal: AbortSignal) =>
+      timeOffApi.review(organisationId, upcoming ? 'upcoming' : 'all', signal),
+    [organisationId, upcoming],
   )
   const view = useTimeOff<TimeOffReview>(load, onExpired)
+
+  const visible = view.rows?.filter(
+    (row) => filter === 'all' || upcoming || row.status === filter,
+  )
+  const totals = { pending: 0, approved: 0, declined: 0 }
+  if (!upcoming) {
+    for (const { status } of view.rows ?? []) {
+      if (status !== 'withdrawn') totals[status] += 1
+    }
+  }
 
   function decide(event: FormEvent<HTMLFormElement>, row: TimeOffReview) {
     event.preventDefault()
@@ -238,100 +265,174 @@ export function TimeOffManagement({
   }
 
   return (
-    <section aria-labelledby="time-off-requests-title" className={panel}>
-      <h2 id="time-off-requests-title" className="font-serif text-3xl">
-        Time-off requests
-      </h2>
-      <p>
-        Resolve assigned shift conflicts before approving. Published shifts are
-        read-only.
-      </p>
-      <label className="block max-w-xs font-semibold">
-        Show requests
-        <select
-          className={fieldClass}
-          value={filter}
-          disabled={view.busy}
-          onChange={(event) => {
-            setFilter(event.target.value as Filter)
-            view.reload()
-          }}
-        >
-          <option value="pending">Pending review</option>
-          <option value="upcoming">Upcoming approved time off</option>
-          <option value="approved">All approved</option>
-          <option value="declined">Declined</option>
-          <option value="withdrawn">Withdrawn</option>
-          <option value="all">All requests</option>
-        </select>
-      </label>
-      <p className="text-sm text-[#40564c]">
-        A conflicting published assignment must be corrected through a roster
-        amendment before time off can be approved.
-      </p>
-      {view.error && (
-        <p role="alert" className="text-[#852a24]">
-          {view.error}
-        </p>
-      )}
-      {view.feedback && <p role="status">{view.feedback}</p>}
-      {!view.rows && !view.error && <p role="status">Loading requests…</p>}
-      {!view.rows && view.error && (
-        <button className={linkClass} onClick={view.reload}>
-          Try again
-        </button>
-      )}
-      {view.rows?.length === 0 && <p>No requests match this view.</p>}
-      <ul className="space-y-3">
-        {view.rows?.map((row) => (
-          <li key={row.id} className={card}>
-            {row.id === initialRequestId ? (
-              <ReviewHeading id="dashboard-time-off-review">
-                {row.requester_email} · {row.requester_role}
-              </ReviewHeading>
-            ) : (
-              <h3 className="break-all font-semibold">
-                {row.requester_email} · {row.requester_role}
-              </h3>
-            )}
-            <RequestDetails row={row} />
-            {row.status === 'pending' && (
-              <form
-                onSubmit={(event) => decide(event, row)}
-                aria-busy={view.busy}
-                className="space-y-2"
-              >
-                <fieldset disabled={view.busy} className="space-y-2">
-                  <label className="block">
-                    <span>Optional decision note</span>
-                    <input
-                      className={fieldClass}
-                      name="response"
-                      maxLength={200}
-                    />
-                  </label>
-                  <div className="flex flex-wrap gap-4">
-                    <button
-                      type="submit"
-                      value="approved"
-                      className={buttonClass}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="submit"
-                      value="declined"
-                      className={linkClass}
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </fieldset>
-              </form>
-            )}
-          </li>
-        ))}
-      </ul>
+    <section
+      aria-labelledby="time-off-requests-title"
+      className="requests-page"
+    >
+      <WorkspacePageHeader
+        eyebrow="Time-off management"
+        title="Time-off requests"
+        headingId="time-off-requests-title"
+        context="Review leave against staff assignments."
+        contextIcon="leave"
+      />
+      <div className="requests-body">
+        {view.rows && !upcoming && (
+          <dl
+            className="team-metrics request-metrics"
+            aria-label="Reviewable time-off requests"
+          >
+            <TeamMetric
+              label="Pending requests"
+              icon="availability"
+              tone="pending"
+            >
+              <strong>{totals.pending}</strong>
+            </TeamMetric>
+            <TeamMetric label="Approved requests" icon="check" tone="scheduled">
+              <strong>{totals.approved}</strong>
+            </TeamMetric>
+            <TeamMetric label="Declined requests" icon="leave" tone="neutral">
+              <strong>{totals.declined}</strong>
+            </TeamMetric>
+          </dl>
+        )}
+        <div className="requests-toolbar">
+          <h2>Requests for review</h2>
+          <label className="block max-w-xs font-semibold">
+            Show requests
+            <select
+              className={fieldClass}
+              value={filter}
+              disabled={view.busy}
+              onChange={(event) => {
+                const next = event.target.value as Filter
+                if ((next === 'upcoming') !== upcoming) view.reload()
+                else view.setError('')
+                setFilter(next)
+              }}
+            >
+              <option value="pending">Pending review</option>
+              <option value="upcoming">Upcoming approved time off</option>
+              <option value="approved">All approved</option>
+              <option value="declined">Declined</option>
+              <option value="withdrawn">Withdrawn</option>
+              <option value="all">All requests</option>
+            </select>
+          </label>
+        </div>
+        {visible?.some((row) => row.status === 'pending') && (
+          <p className="requests-guidance">
+            Remove or reassign conflicting draft shifts. Correct conflicting
+            published assignments through a roster amendment before approving
+            time off.
+          </p>
+        )}
+        {view.error && (
+          <p role="alert" className="request-blocker">
+            {view.error}
+          </p>
+        )}
+        {view.feedback && <p role="status">{view.feedback}</p>}
+        {!view.rows && !view.error && <p role="status">Loading requests…</p>}
+        {!view.rows && view.error && (
+          <button className={linkClass} onClick={view.reload}>
+            Try again
+          </button>
+        )}
+        {visible?.length === 0 && (
+          <p className="dashboard-panel">No requests match this view.</p>
+        )}
+        <ul className="requests-list">
+          {visible?.map((row) => (
+            <li
+              key={row.id}
+              className="dashboard-panel request-row"
+              data-resolved={row.status !== 'pending'}
+            >
+              <div className="request-row-heading">
+                <span className="dashboard-icon" data-tone="pending">
+                  <Icon name="leave" />
+                </span>
+                <div>
+                  {row.id === initialRequestId ? (
+                    <ReviewHeading id="dashboard-time-off-review">
+                      {row.requester_email} · {row.requester_role}
+                    </ReviewHeading>
+                  ) : (
+                    <>
+                      <h3 className="request-person capitalize">
+                        {accountName(row.requester_email)} ·{' '}
+                        {row.requester_role}
+                      </h3>
+                      <details className="requests-guidance request-identities">
+                        <summary>Full email</summary>
+                        <p>{row.requester_email}</p>
+                      </details>
+                    </>
+                  )}
+                </div>
+                <RequestStatus
+                  tone={
+                    row.status === 'approved'
+                      ? 'scheduled'
+                      : row.status === 'pending'
+                        ? 'pending'
+                        : row.status === 'declined'
+                          ? 'negative'
+                          : 'neutral'
+                  }
+                >
+                  {row.status}
+                </RequestStatus>
+              </div>
+              <RequestDetails row={row} showStatus={false} />
+              {row.created_at && (
+                <p className="requests-guidance">
+                  Submitted{' '}
+                  <time dateTime={row.created_at}>
+                    {requestDate.format(new Date(row.created_at))}
+                  </time>
+                </p>
+              )}
+              {row.status === 'pending' && (
+                <form
+                  onSubmit={(event) => decide(event, row)}
+                  aria-busy={view.busy}
+                  className="request-decision"
+                >
+                  <fieldset disabled={view.busy} className="space-y-2">
+                    <label className="block">
+                      <span>Optional decision note</span>
+                      <input
+                        className={fieldClass}
+                        name="response"
+                        maxLength={200}
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-4">
+                      <button
+                        type="submit"
+                        value="approved"
+                        className={buttonClass}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="submit"
+                        value="declined"
+                        className="roster-control request-decline"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </fieldset>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   )
 }

@@ -198,7 +198,7 @@ it('shows an unpublished draft and an empty review queue without fetching draft 
 })
 
 it('opens the exact time-off request and keeps accessible navigation in sync', async () => {
-  mockDashboard()
+  mockDashboard({ '/time-off': [timeOff] })
   render(
     <OrganisationDashboard
       organisation={organisation}
