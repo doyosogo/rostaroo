@@ -2,17 +2,19 @@
 
 Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaide. It gives owners, managers and employees a shared place to plan weekly rosters, communicate availability and review changes to published shifts.
 
+![Rostaroo public landing page](docs/screenshots/landing.webp)
+
 ## What you can try
 
-- **Team setup** — create an organisation, issue one-time invitations and assign owner, manager and employee access.
+- **Team setup** — create an organisation, become its owner and invite staff. Owners can invite employees or managers. Managers can invite employees.
 - **Desktop scheduling** — build a weekly draft in an employee-by-day grid. Filter team members, see availability and approved time off, review scheduling warnings and publish assignments.
+- **Recurring availability** — staff submit weekly availability. Managers can distinguish available hours, unavailable days and missing submissions.
 - **Mobile employee rota** — use bottom navigation to see your next published shift, browse the weekly rota and review changes to your own assignments.
 - **Time off and shift changes** — request full-day time off, propose cover or a same-week swap, and review requests before assignments change.
-- **Health check** — verify the API starts independently of PostgreSQL.
 
 ## Screenshots
 
-Captured from a local Rostaroo instance using synthetic Banksia Café Demo accounts.
+Captured in headless Chrome from the running app, backed by a freshly migrated PostgreSQL database with synthetic Banksia Café Demo data.
 
 ### Weekly roster
 
@@ -24,9 +26,7 @@ Captured from a local Rostaroo instance using synthetic Banksia Café Demo accou
 
 ### Time-off and shift management
 
-![Manager review showing a pending time-off request and an approved request](docs/screenshots/time-off-management.webp)
-
-![Manager review of a consented cover request, with original and proposed assignments and an availability warning](docs/screenshots/shift-changes.webp)
+[Time-off review](docs/screenshots/time-off-management.webp) and [cover approval with assignment comparison](docs/screenshots/shift-changes.webp).
 
 ### Mobile employee experience
 
@@ -162,11 +162,11 @@ The optional demo creates **Banksia Café Demo** in the standard local developme
 (cd backend && .venv/bin/python -m app.demo_seed)
 ```
 
-The seed provides an owner, a manager and two employees with synthetic `example.com` accounts. Set the opt-in flag back to `false` after seeding. Reruns preserve the original accounts and roster weeks. The [demo walkthrough](docs/demo-walkthrough.md) lists the accounts and shows where to find the seeded week, cover request and audit history, and how to propose a swap.
+Sign in as `banksia.owner@example.com` or `banksia.manager@example.com` to manage the roster, or as `banksia.employee-a@example.com` or `banksia.employee-b@example.com` to check personal shifts and requests. Use the local password you supplied for the first seed. Set the opt-in flag back to `false` after seeding. Reruns preserve the original accounts and roster weeks. The [demo walkthrough](docs/demo-walkthrough.md) lists the accounts and shows where to find the seeded week, cover request and audit history, and how to propose a swap.
 
 ## Tests and checks
 
-GitHub Actions runs the frontend and backend checks on pushes to `main` and pull requests targeting it. Backend CI migrates a fresh PostgreSQL 17 service database, runs the integration suite and checks Alembic for drift. [CI workflow](.github/workflows/ci.yml)
+GitHub Actions runs the frontend and backend checks on pushes to `main`, pull requests targeting it and manual dispatch. Backend CI migrates a fresh PostgreSQL 17 service database, runs the integration suite and checks Alembic for drift. [CI workflow](.github/workflows/ci.yml)
 
 From the repository root:
 
@@ -177,6 +177,8 @@ npm run lint
 npm run format:check
 npm run test
 npm run build
+npm audit
+npm audit --omit=dev
 ```
 
 From the repository root in a separate shell:
@@ -208,5 +210,7 @@ Earlier milestone audits reported 11 high-severity entries tracing to the develo
 ## Current limitations
 
 Rostaroo is a local development and portfolio application. Invitations use manually shared codes. Staff need to refresh or reopen the app to see schedule changes. Availability recurs weekly, shifts use Adelaide wall-clock time, time off is full-day, and swaps stay within one roster week. Rostaroo does not calculate payroll, award compliance or leave entitlements.
+
+Ordinary onboarding permits one organisation per account. The organisation chooser handles multiple memberships defensively if returned by the API. Invitation listings contain pending invitations, and the manager shift-change queue contains requests with colleague consent. A personal week may have unconfirmed publication when the API returns no evidence. The roster summary has no complete conflict count.
 
 Potential future work includes notifications, account verification and recovery, date-specific availability, and operational monitoring. See the [architecture notes](docs/architecture.md#security-and-operational-limits) for the current security boundaries.

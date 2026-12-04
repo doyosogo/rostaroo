@@ -1,4 +1,4 @@
-"""Capture authenticated portfolio screenshots against a disposable local demo."""
+"""Capture public and authenticated portfolio screenshots against a disposable local demo."""
 
 import json
 import os
@@ -274,7 +274,9 @@ def open_demo(browser, ui, api, password, account, monday, mobile=False):
     # upcoming-shift example reproducible even when the capture runs on a Sunday.
     page.clock.set_fixed_time(monday)
     page.goto(ui)
-    page.get_by_role("button", name="Log in", exact=True).click()
+    if account is None:
+        return context, page, errors
+    page.get_by_role("button", name="Log in to your account", exact=True).click()
     page.get_by_label("Email address").fill(f"banksia.{account}@example.com")
     page.get_by_label("Password").fill(password)
     page.get_by_role("button", name="Log in", exact=True).click()
@@ -297,11 +299,20 @@ def capture(page, errors, output, name):
 
 
 def gallery(browser, ui, api, password, monday, output):
+    public, page, errors = open_demo(browser, ui, api, password, None, monday)
+    try:
+        expect(page.get_by_role("heading", level=1)).to_have_text(
+            "A smoother week for your team."
+        )
+        capture(page, errors, output, "landing")
+    finally:
+        public.close()
+
     manager, page, errors = open_demo(browser, ui, api, password, "manager", monday)
     try:
+        page.set_viewport_size({"width": 1440, "height": 1040})
         nav = page.get_by_role("navigation", name="Organisation workspace")
-        expect(page.get_by_text("Roster this week", exact=True)).to_be_visible()
-        expect(page.get_by_text("Published", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="This week’s roster")).to_be_visible()
         capture(page, errors, output, "manager-dashboard")
 
         nav.get_by_role("button", name="Weekly roster", exact=True).click()
@@ -314,12 +325,14 @@ def gallery(browser, ui, api, password, monday, output):
         expect(page.get_by_text("Unavailable on Monday", exact=False)).to_be_visible()
         page.get_by_label("Show requests").select_option("all")
         expect(page.get_by_text("approved", exact=True)).to_be_visible()
+        page.set_viewport_size({"width": 1440, "height": 1150})
         capture(page, errors, output, "time-off-management")
 
         nav.get_by_role("button", name="Shift change requests", exact=True).click()
         expect(page.get_by_text("Colleague consent recorded.")).to_be_visible()
         page.get_by_role("button", name="Review request", exact=True).click()
         expect(page.get_by_role("heading", name="Proposed assignments")).to_be_visible()
+        page.set_viewport_size({"width": 1440, "height": 1350})
         capture(page, errors, output, "shift-changes")
     finally:
         manager.close()

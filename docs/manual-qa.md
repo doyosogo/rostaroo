@@ -2,7 +2,9 @@
 
 [Back to setup and testing](../README.md) · [Demo walkthrough](demo-walkthrough.md)
 
-Use synthetic accounts and separate browser profiles. Record browser, viewport width, account role, expected outcome and observed outcome for any issue. This checklist is for manual execution.
+Use synthetic accounts and separate browser profiles. Record browser, viewport width, account role, expected outcome and observed outcome for any issue. This checklist is for manual execution. For final acceptance, use a freshly migrated, disposable PostgreSQL database and separate API and frontend processes on loopback ports. Do not point acceptance writes at the everyday development database. The [gallery capture setup](demo-walkthrough.md#reproduce-the-readme-gallery) shows how the project starts and cleans up an isolated stack.
+
+Record browser checks separately from API integration and frontend component tests. Use 320, 390, 768, 1024 and 1440 CSS pixels for the principal views. Confirm narrow-width roster controls and any locally scrolling grids remain usable with the keyboard.
 
 - [ ] **Desktop and mobile** — Check the welcome, team, roster and My Shifts screens at a wide desktop viewport and a narrow phone viewport. Check navigation, menu labels, forms, date selectors and readable roster columns. Confirm actions remain reachable without clipping or unexpected horizontal scrolling.
 - [ ] **Keyboard and responsive navigation** — Tab and Shift+Tab through links, menu items, forms and confirmation controls. Check visible focus, logical order, labelled inputs and usable Escape or Cancel behaviour in confirmations.
