@@ -5,6 +5,7 @@
 @import './team-pages.css';
 @import './request-pages.css';
 @import './employee-workflows.css';
+@import './public-pages.css';
 
 @theme {
   --font-serif: Georgia, Cambria, 'Times New Roman', serif;
@@ -70,7 +71,8 @@ body {
 }
 
 .app-workspace,
-.workspace-shell {
+.workspace-shell,
+.public-shell {
   --brand-yellow: #ffd400;
   --brand-active: #ffefae;
   --brand-soft: #fff3c2;

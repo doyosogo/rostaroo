@@ -14,10 +14,8 @@ import { MyTimeOff, TimeOffManagement } from './TimeOff'
 import { ManageShiftChanges } from './ShiftChanges'
 import { MyShifts } from './MyShifts'
 import type { Organisation } from './api'
-import { buttonClass, errorMessage, fieldClass } from './Forms'
+import { errorMessage, fieldClass } from './Forms'
 
-const panelClass = 'rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-6 sm:p-8'
-const alertClass = 'text-sm text-[#852a24]'
 type WorkspaceView =
   | 'overview'
   | 'team'
@@ -358,8 +356,11 @@ export function JoinOrganisation({
   }
 
   return (
-    <section className={panelClass}>
-      <h2 className="mb-4 font-serif text-3xl">Join a team</h2>
+    <section
+      className="public-card onboarding-card"
+      aria-labelledby="join-team-title"
+    >
+      <h2 id="join-team-title">Join a team</h2>
       <p id="join-help" className="mb-4 text-sm">
         Sign in with the email address your team invited and enter the code they
         shared with you.
@@ -384,11 +385,11 @@ export function JoinOrganisation({
           />
         </label>
         {error && (
-          <p role="alert" className={alertClass}>
+          <p role="alert" className="public-error">
             {error}
           </p>
         )}
-        <button type="submit" disabled={pending} className={buttonClass}>
+        <button type="submit" disabled={pending} className="public-button">
           {pending ? 'Joining…' : 'Accept invitation'}
         </button>
       </form>

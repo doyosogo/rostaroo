@@ -1,14 +1,14 @@
+import {
+  LandingPage,
+  Onboarding,
+  PublicFooter,
+  PublicHeader,
+} from './PublicPages'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 import { JoinOrganisation, OrganisationDashboard } from './Team'
 import type { Organisation } from './api'
-import {
-  AuthForm,
-  buttonClass,
-  errorMessage,
-  linkClass,
-  OrganisationForm,
-} from './Forms'
+import { AuthForm, errorMessage, linkClass, OrganisationForm } from './Forms'
 
 type Session =
   | { status: 'loading' | 'guest' }
@@ -17,6 +17,7 @@ type Session =
       status: 'authenticated'
       email: string
       organisation: Organisation | null
+      organisations: Organisation[]
     }
 
 export default function App() {
@@ -26,12 +27,25 @@ export default function App() {
   const [signingOut, setSigningOut] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const [expired, setExpired] = useState(false)
+  const mainContent = useRef<HTMLElement>(null)
+  const focusMain = useRef(false)
   const expiredNotice = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
     if (expired && session.status === 'guest' && page === 'login')
       expiredNotice.current?.focus()
   }, [expired, session.status, page])
+
+  useEffect(() => {
+    if (session.status === 'loading' || !focusMain.current) return
+    if (!expired) {
+      const heading =
+        mainContent.current?.querySelector<HTMLElement>('h1[tabindex="-1"]')
+      if (heading) heading.focus()
+      else mainContent.current?.focus()
+    }
+    focusMain.current = false
+  }, [session, page, expired])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -44,7 +58,8 @@ export default function App() {
           setSession({
             status: 'authenticated',
             email,
-            organisation: organisations[0] ?? null,
+            organisations,
+            organisation: organisations.length === 1 ? organisations[0] : null,
           })
         }
       } catch (cause) {
@@ -62,12 +77,14 @@ export default function App() {
   }, [attempt])
 
   function refreshSession() {
+    focusMain.current = true
     setExpired(false)
     setSession({ status: 'loading' })
     setAttempt((current) => current + 1)
   }
 
   const returnToLogin = useCallback(() => {
+    focusMain.current = true
     setPage('login')
     setSession({ status: 'guest' })
   }, [])
@@ -77,7 +94,18 @@ export default function App() {
     returnToLogin()
   }, [returnToLogin])
 
+  function navigateGuest(next: typeof page) {
+    setExpired(false)
+    if (next === page) {
+      mainContent.current?.querySelector('h1')?.focus()
+      return
+    }
+    focusMain.current = true
+    setPage(next)
+  }
+
   function showOrganisation(organisation: Organisation) {
+    focusMain.current = true
     setSession((current) =>
       current.status === 'authenticated'
         ? { ...current, organisation }
@@ -111,13 +139,7 @@ export default function App() {
   )
 
   return (
-    <div
-      className={
-        workspace
-          ? 'app-workspace'
-          : 'mx-auto flex min-h-dvh max-w-[100rem] flex-col px-4 sm:px-12'
-      }
-    >
+    <div className={workspace ? 'app-workspace' : 'public-shell'}>
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:self-start focus:p-2"
@@ -125,21 +147,54 @@ export default function App() {
         Skip to main content
       </a>
       {!workspace && (
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#cbd8cc] py-7">
-          <p className="text-2xl font-bold tracking-tight text-[#244c3e]">
-            Rostaroo
-            <span aria-hidden="true" className="text-[#537d64]">
-              .
-            </span>
-          </p>
+        <PublicHeader
+          onHome={
+            session.status === 'guest'
+              ? () => navigateGuest('welcome')
+              : undefined
+          }
+        >
+          {session.status === 'guest' && page === 'welcome' && (
+            <nav className="public-navigation" aria-label="Public navigation">
+              <a href="#capabilities">Features</a>
+              <a href="#how-it-works">How it works</a>
+              <button
+                type="button"
+                className="public-button public-button-outline"
+                aria-label="Log in to your account"
+                onClick={() => navigateGuest('login')}
+              >
+                Log in
+              </button>
+              <button
+                type="button"
+                className="public-button"
+                onClick={() => navigateGuest('register')}
+              >
+                Get started
+              </button>
+            </nav>
+          )}
+          {session.status === 'guest' && page !== 'welcome' && (
+            <button
+              type="button"
+              className="public-button public-button-outline"
+              onClick={() => navigateGuest('welcome')}
+            >
+              Back to home
+            </button>
+          )}
           {session.status === 'authenticated' && logoutControl}
-        </header>
+        </PublicHeader>
       )}
 
       <main
+        ref={mainContent}
         id="main-content"
         tabIndex={-1}
-        className={`flex flex-1 flex-col ${session.status === 'authenticated' && session.organisation ? 'workspace-main' : 'justify-center py-12 sm:py-20'}`}
+        className={
+          workspace ? 'flex flex-1 flex-col workspace-main' : 'public-main'
+        }
       >
         {logoutError && session.status === 'authenticated' && (
           <p role="alert" className="mb-4 text-[#852a24]">
@@ -147,49 +202,38 @@ export default function App() {
           </p>
         )}
         {session.status === 'loading' && (
-          <p role="status">Checking your session…</p>
+          <p className="public-boundary public-session" role="status">
+            Checking your session…
+          </p>
         )}
         {session.status === 'error' && (
-          <section>
-            <h1 className="mb-4 font-serif text-4xl">
-              Unable to check your session
-            </h1>
-            <p role="alert" className="mb-5">
+          <section className="public-boundary public-session">
+            <h1>Unable to check your session</h1>
+            <p role="alert" className="public-error">
               {session.message}
             </p>
-            <button className={buttonClass} onClick={refreshSession}>
+            <button
+              type="button"
+              className="public-button"
+              onClick={refreshSession}
+            >
               Try again
             </button>
           </section>
         )}
         {session.status === 'guest' && page === 'welcome' && (
-          <section className="max-w-4xl rounded-[2rem] border border-[#d7e1d6] bg-[#eef3e9] px-6 py-12 sm:px-14 sm:py-16 lg:px-20">
-            <p className="mb-6 inline-block rounded-full bg-[#dce8dc] px-4 py-2 text-sm font-semibold text-[#244c3e]">
-              In development
-            </p>
-            <h1 className="max-w-[15ch] font-serif text-4xl leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">
-              Staff rostering for Australian hospitality
-            </h1>
-            <p className="mt-6 max-w-[48ch] leading-relaxed text-[#40564c] sm:text-lg">
-              We’re building Rostaroo to help cafés and restaurants plan weekly
-              rosters and give staff one place to check shifts and share
-              availability.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-5">
-              <button
-                className={buttonClass}
-                onClick={() => setPage('register')}
-              >
-                Create an account
-              </button>
-              <button className={linkClass} onClick={() => setPage('login')}>
-                Log in
-              </button>
-            </div>
-          </section>
+          <LandingPage
+            onRegister={() => navigateGuest('register')}
+            onLogin={() => navigateGuest('login')}
+          />
         )}
         {session.status === 'guest' && page === 'login' && expired && (
-          <p ref={expiredNotice} tabIndex={-1} role="status" className="mb-4">
+          <p
+            ref={expiredNotice}
+            tabIndex={-1}
+            role="status"
+            className="public-boundary public-expired"
+          >
             Your session ended. Log in to continue.
           </p>
         )}
@@ -198,7 +242,9 @@ export default function App() {
             key={page}
             mode={page}
             onLogin={refreshSession}
-            onSwitch={() => setPage(page === 'login' ? 'register' : 'login')}
+            onSwitch={() =>
+              navigateGuest(page === 'login' ? 'register' : 'login')
+            }
           />
         )}
         {session.status === 'authenticated' &&
@@ -211,7 +257,11 @@ export default function App() {
               onExpired={expireSession}
             />
           ) : (
-            <div className="grid items-start gap-6 md:grid-cols-2">
+            <Onboarding
+              email={session.email}
+              organisations={session.organisations}
+              onSelect={showOrganisation}
+            >
               <OrganisationForm
                 onCreated={showOrganisation}
                 onExpired={expireSession}
@@ -220,14 +270,14 @@ export default function App() {
                 onJoined={showOrganisation}
                 onExpired={expireSession}
               />
-            </div>
+            </Onboarding>
           ))}
       </main>
 
       {!workspace && (
-        <footer className="border-t border-[#cbd8cc] py-6 text-sm text-[#40564c]">
-          Adelaide, South Australia
-        </footer>
+        <PublicFooter
+          welcome={session.status === 'guest' && page === 'welcome'}
+        />
       )}
     </div>
   )

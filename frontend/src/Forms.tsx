@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
 import { api, ApiError } from './api'
 import type { Organisation } from './api'
 
@@ -19,21 +19,6 @@ export function errorMessage(error: unknown) {
   return error instanceof ApiError
     ? error.message
     : 'Something went wrong. Please try again.'
-}
-
-function FormPanel({
-  title,
-  children,
-}: {
-  title: string
-  children: ReactNode
-}) {
-  return (
-    <section className="w-full max-w-lg rounded-3xl border border-[#d7e1d6] bg-[#eef3e9] p-6 sm:p-10">
-      <h1 className="mb-6 font-serif text-4xl tracking-tight">{title}</h1>
-      {children}
-    </section>
-  )
 }
 
 export function AuthForm({
@@ -94,70 +79,82 @@ export function AuthForm({
   }
 
   return (
-    <FormPanel
-      title={
-        isRegistration ? 'Create your Rostaroo account' : 'Log in to Rostaroo'
-      }
-    >
-      <form
-        className="space-y-4"
-        noValidate
-        onSubmit={submit}
-        aria-busy={pending}
-      >
-        <fieldset className="space-y-4" disabled={pending}>
-          <label className="block space-y-1 font-semibold">
-            <span>Email address</span>
-            <input
-              name="email"
-              type="email"
-              autoComplete="username"
-              required
-              className={fieldClass}
-            />
-          </label>
-          <label className="block space-y-1 font-semibold">
-            <span>Password</span>
-            <input
-              name="password"
-              type="password"
-              autoComplete={
-                isRegistration ? 'new-password' : 'current-password'
-              }
-              aria-describedby={isRegistration ? 'password-help' : undefined}
-              required
-              className={fieldClass}
-            />
-          </label>
-        </fieldset>
-        {isRegistration && (
-          <p id="password-help" className="text-sm">
-            Use 15 to 128 characters.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="text-[#852a24]">
-            {error}
-          </p>
-        )}
-        <button className={buttonClass} disabled={pending} type="submit">
-          {pending
-            ? isRegistration
-              ? 'Creating account…'
-              : 'Logging in…'
-            : action}
+    <div className="public-boundary public-auth">
+      <section className="public-card auth-card" aria-labelledby="auth-title">
+        <p className="public-eyebrow">
+          {isRegistration ? 'Get started' : 'Welcome back'}
+        </p>
+        <h1 id="auth-title" tabIndex={-1}>
+          {isRegistration
+            ? 'Create your Rostaroo account'
+            : 'Log in to Rostaroo'}
+        </h1>
+        <p className="auth-context">
+          {isRegistration
+            ? 'Create a workplace or join your team with an invitation.'
+            : 'Open your workplace and see what’s coming up.'}
+        </p>
+        <form
+          className="space-y-4"
+          noValidate
+          onSubmit={submit}
+          aria-busy={pending}
+        >
+          <fieldset className="space-y-4" disabled={pending}>
+            <label className="block space-y-1 font-semibold">
+              <span>Email address</span>
+              <input
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+                className={fieldClass}
+              />
+            </label>
+            <label className="block space-y-1 font-semibold">
+              <span>Password</span>
+              <input
+                name="password"
+                type="password"
+                autoComplete={
+                  isRegistration ? 'new-password' : 'current-password'
+                }
+                aria-describedby={isRegistration ? 'password-help' : undefined}
+                required
+                className={fieldClass}
+              />
+            </label>
+          </fieldset>
+          {isRegistration && (
+            <p id="password-help" className="text-sm">
+              Use 15 to 128 characters.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="public-error">
+              {error}
+            </p>
+          )}
+          <button className="public-button" disabled={pending} type="submit">
+            {pending
+              ? isRegistration
+                ? 'Creating account…'
+                : 'Logging in…'
+              : action}
+          </button>
+        </form>
+        <button
+          className={`${linkClass} mt-5 block`}
+          disabled={pending}
+          onClick={onSwitch}
+        >
+          {isRegistration
+            ? 'Already have an account? Log in'
+            : 'Create an account'}
         </button>
-      </form>
-      <button
-        className={`${linkClass} mt-5 block`}
-        disabled={pending}
-        onClick={onSwitch}
-      >
-        {isRegistration
-          ? 'Already have an account? Log in'
-          : 'Create an account'}
-      </button>
-    </FormPanel>
+      </section>
+      <div className="public-cafe auth-cafe" aria-hidden="true" />
+    </div>
   )
 }
 
@@ -205,7 +202,12 @@ export function OrganisationForm({
   }
 
   return (
-    <FormPanel title="Set up your organisation">
+    <section
+      className="public-card onboarding-card"
+      aria-labelledby="create-organisation-title"
+    >
+      <h2 id="create-organisation-title">Set up your organisation</h2>
+      <p>Create your workplace and continue as its owner.</p>
       <form
         className="space-y-4"
         noValidate
@@ -250,14 +252,14 @@ export function OrganisationForm({
           </label>
         </fieldset>
         {error && (
-          <p role="alert" className="text-[#852a24]">
+          <p role="alert" className="public-error">
             {error}
           </p>
         )}
-        <button className={buttonClass} disabled={pending} type="submit">
+        <button className="public-button" disabled={pending} type="submit">
           {pending ? 'Creating organisation…' : 'Create organisation'}
         </button>
       </form>
-    </FormPanel>
+    </section>
   )
 }

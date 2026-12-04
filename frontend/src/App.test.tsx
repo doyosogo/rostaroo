@@ -51,15 +51,19 @@ it('introduces Rostaroo and withholds the dashboard and onboarding from guests',
   vi.stubGlobal('fetch', mockGuest())
   render(<App />)
 
-  expect(within(screen.getByRole('banner')).getByText(/^Rostaroo/)).toBeTruthy()
+  expect(
+    within(screen.getByRole('banner')).getByRole('img', { name: 'Rostaroo' }),
+  ).toBeTruthy()
   const main = within(screen.getByRole('main'))
   expect(
     await main.findByRole('heading', {
       level: 1,
-      name: 'Staff rostering for Australian hospitality',
+      name: 'A smoother week for your team.',
     }),
   ).toBeTruthy()
-  expect(main.getByText('In development')).toBeTruthy()
+  expect(
+    main.getByText('Staff rostering for Australian hospitality'),
+  ).toBeTruthy()
   expect(main.queryByText('Owner dashboard')).toBeNull()
   expect(main.queryByText('Set up your organisation')).toBeNull()
 })
@@ -227,4 +231,100 @@ it('explains a session expiry and returns to login without leaving workspace con
   expect(
     screen.queryByRole('navigation', { name: 'Organisation workspace' }),
   ).toBeNull()
+})
+
+it('links to real landing sections and focuses the account form and home heading', async () => {
+  vi.stubGlobal('fetch', mockGuest())
+  render(<App />)
+  const nav = within(
+    await screen.findByRole('navigation', { name: 'Public navigation' }),
+  )
+  for (const [label, target] of [
+    ['Features', 'capabilities'],
+    ['How it works', 'how-it-works'],
+  ]) {
+    expect(nav.getByRole('link', { name: label }).getAttribute('href')).toBe(
+      `#${target}`,
+    )
+    expect(document.getElementById(target)).toBeTruthy()
+  }
+  fireEvent.click(nav.getByRole('button', { name: 'Get started' }))
+  const heading = screen.getByRole('heading', {
+    name: 'Create your Rostaroo account',
+  })
+  expect(document.activeElement).toBe(heading)
+  expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe(
+    'new-password',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Back to home' }))
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Get started with Rostaroo' }),
+  )
+  expect(
+    screen.getByRole('heading', { name: 'Create your Rostaroo account' }),
+  ).toBeTruthy()
+})
+
+it('shows registration errors without attempting login or exposing the password', async () => {
+  const fetch = mockGuest().mockResolvedValueOnce(
+    json(409, { detail: 'An account already exists.' }),
+  )
+  vi.stubGlobal('fetch', fetch)
+  render(<App />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Create an account' }),
+  )
+  enter('Email address', 'owner@example.com')
+  enter('Password', 'synthetic registration passphrase')
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'An account already exists.',
+  )
+  expect(screen.getByLabelText('Password').getAttribute('type')).toBe(
+    'password',
+  )
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('opens the selected membership after login and withholds onboarding for existing members', async () => {
+  const second = {
+    ...organisation,
+    id: 'second',
+    name: 'Second Cafe',
+    suburb: 'Norwood',
+    role: 'employee',
+  }
+  const fetch = mockGuest()
+    .mockResolvedValueOnce(json(200, {}))
+    .mockResolvedValueOnce(json(200, { email: 'owner@example.com' }))
+    .mockResolvedValueOnce(json(200, [organisation, second]))
+  vi.stubGlobal('fetch', fetch)
+  render(<App />)
+  await openLogin()
+  expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe(
+    'current-password',
+  )
+  enter('Email address', 'owner@example.com')
+  enter('Password', 'synthetic passphrase')
+  fireEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  const chooser = within(
+    await screen.findByRole('region', { name: 'Choose your organisation' }),
+  )
+  expect(chooser.getByText('Norwood, SA')).toBeTruthy()
+  expect(chooser.getByText('employee')).toBeTruthy()
+  expect(chooser.getByText(/Signed in as/)).toBeTruthy()
+  expect(
+    chooser.queryByRole('button', { name: 'Create organisation' }),
+  ).toBeNull()
+  expect(
+    chooser.queryByRole('button', { name: 'Accept invitation' }),
+  ).toBeNull()
+  fireEvent.click(chooser.getByRole('button', { name: 'Open Second Cafe' }))
+  expect(
+    await screen.findByRole('heading', { name: 'Second Cafe' }),
+  ).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Manage team' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy()
+  expect(fetch).toHaveBeenCalledTimes(4)
 })
