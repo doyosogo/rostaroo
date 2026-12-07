@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Organisation } from './api'
+import { demoMode, type Organisation } from './api'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 
@@ -100,9 +100,11 @@ export function PublicFooter({ welcome }: { welcome: boolean }) {
 export function LandingPage({
   onLogin,
   onRegister,
+  disclosure,
 }: {
   onLogin: () => void
   onRegister: () => void
+  disclosure?: ReactNode
 }) {
   return (
     <>
@@ -113,8 +115,9 @@ export function LandingPage({
           </p>
           <h1 tabIndex={-1}>A smoother week for your team.</h1>
           <p>
-            Build and publish weekly rosters, see when staff can work, and
-            manage time off and shift changes in one place.
+            {demoMode
+              ? 'Explore Rostaroo’s workforce management experience. Choose a workspace to get started.'
+              : 'Build and publish weekly rosters, see when staff can work, and manage time off and shift changes in one place.'}
           </p>
           <div className="public-actions">
             <button
@@ -122,16 +125,18 @@ export function LandingPage({
               className="public-button"
               onClick={onRegister}
             >
-              Create an account <Icon name="arrow" />
+              {demoMode ? 'Explore Manager Demo' : 'Create an account'}{' '}
+              <Icon name="arrow" />
             </button>
             <button
               type="button"
               className="public-button public-button-outline"
               onClick={onLogin}
             >
-              Log in
+              {demoMode ? 'Explore Employee Demo' : 'Log in'}
             </button>
           </div>
+          {disclosure}
         </div>
         <div className="public-cafe landing-cafe" aria-hidden="true" />
       </section>
@@ -167,7 +172,9 @@ export function LandingPage({
           <li>
             <strong>Set up your workplace</strong>
             <p>
-              Create an organisation or join your team with an invitation code.
+              {demoMode
+                ? 'Open a sample workplace with a synthetic profile.'
+                : 'Create an organisation or join your team with an invitation code.'}
             </p>
           </li>
           <li>
@@ -192,10 +199,15 @@ export function LandingPage({
       <section className="public-boundary landing-close">
         <div>
           <h2>Bring your next roster together.</h2>
-          <p>Set up a workplace or join the team that invited you.</p>
+          <p>
+            {demoMode
+              ? 'Explore the sample roster and team.'
+              : 'Set up a workplace or join the team that invited you.'}
+          </p>
         </div>
         <button type="button" className="public-button" onClick={onRegister}>
-          Get started with Rostaroo <Icon name="arrow" />
+          {demoMode ? 'Open Manager Demo' : 'Get started with Rostaroo'}{' '}
+          <Icon name="arrow" />
         </button>
       </section>
     </>

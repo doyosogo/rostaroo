@@ -1,0 +1,54 @@
+.demo-bar,
+.demo-disclosure {
+  color: #171717;
+  background: #fff9f0;
+  font-size: 0.875rem;
+}
+
+.demo-disclosure {
+  margin-top: 1rem;
+  border-inline-start: 0.25rem solid #ffd400;
+  padding: 0.65rem 0.85rem;
+}
+
+.landing-hero .demo-disclosure p {
+  margin: 0.25rem 0;
+  font-size: inherit;
+}
+
+.demo-disclosure a,
+.demo-bar a {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem clamp(0.75rem, 3vw, 2rem);
+  border-bottom: 1px solid var(--premium-line);
+}
+
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.demo-actions button,
+.demo-actions select {
+  min-height: 44px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #ad9978;
+  border-radius: 0.6rem;
+  background: white;
+  color: #171717;
+  font-weight: 600;
+}
+
+.demo-actions button:first-child {
+  background: #ffd400;
+}

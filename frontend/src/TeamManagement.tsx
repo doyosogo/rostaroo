@@ -1,3 +1,4 @@
+import { demoMode } from './api'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, teamApi } from './api'
@@ -267,49 +268,56 @@ export function TeamManagement({
                   <h2 id="team-invite-title" tabIndex={-1}>
                     Invite a team member
                   </h2>
-                  <form
-                    noValidate
-                    onSubmit={invite}
-                    className="team-invite-form"
-                    aria-busy={pending === 'invite'}
-                  >
-                    <fieldset
-                      disabled={pending !== null}
-                      className="team-invite-fields"
+                  {demoMode ? (
+                    <p className="team-empty">
+                      New invitations are unavailable in the interactive demo.
+                      You can review or revoke the synthetic invitation.
+                    </p>
+                  ) : (
+                    <form
+                      noValidate
+                      onSubmit={invite}
+                      className="team-invite-form"
+                      aria-busy={pending === 'invite'}
                     >
-                      <label>
-                        <span>Invitee email</span>
-                        <input
-                          className={fieldClass}
-                          type="email"
-                          name="email"
-                          required
-                        />
-                      </label>
-                      <label>
-                        <span>Role</span>
-                        <select
-                          className={fieldClass}
-                          name="role"
-                          defaultValue="employee"
-                        >
-                          <option value="employee">Employee</option>
-                          {role === 'owner' && (
-                            <option value="manager">Manager</option>
-                          )}
-                        </select>
-                      </label>
-                    </fieldset>
-                    <button
-                      disabled={pending !== null}
-                      type="submit"
-                      className={buttonClass}
-                    >
-                      {pending === 'invite'
-                        ? 'Creating invitation…'
-                        : 'Create invitation'}
-                    </button>
-                  </form>
+                      <fieldset
+                        disabled={pending !== null}
+                        className="team-invite-fields"
+                      >
+                        <label>
+                          <span>Invitee email</span>
+                          <input
+                            className={fieldClass}
+                            type="email"
+                            name="email"
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>Role</span>
+                          <select
+                            className={fieldClass}
+                            name="role"
+                            defaultValue="employee"
+                          >
+                            <option value="employee">Employee</option>
+                            {role === 'owner' && (
+                              <option value="manager">Manager</option>
+                            )}
+                          </select>
+                        </label>
+                      </fieldset>
+                      <button
+                        disabled={pending !== null}
+                        type="submit"
+                        className={buttonClass}
+                      >
+                        {pending === 'invite'
+                          ? 'Creating invitation…'
+                          : 'Create invitation'}
+                      </button>
+                    </form>
+                  )}
                   {actionError?.action === 'invite' && (
                     <p role="alert" className="team-error">
                       {actionError.message}

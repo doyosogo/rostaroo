@@ -14,6 +14,21 @@ flowchart LR
 
 React views in `frontend/src` share workspace navigation across the desktop sidebar and mobile bottom bar. The manager grid combines scoped roster, availability and approved time-off data. The employee home checks the current Adelaide week and at most two following weeks through the personal published-shifts endpoint. The shared API client sends credentials with requests, sets the CSRF header on writes and handles API errors. FastAPI routes in `backend/app/api` validate inputs and resolve the signed-in member before accessing data. SQLAlchemy models describe relationships and constraints. Alembic applies incremental schema changes. Tests use a separately named PostgreSQL database because SQLite would miss the range exclusions and row locking that Rostaroo relies on.
 
+## Frontend-only portfolio demo
+
+The frontend selects its API implementation in `frontend/src/api.ts` at build time. Only `VITE_DEMO_MODE=true` selects the local adapter. Otherwise, `httpApi.ts` uses the original cookie and CSRF transport, including same-origin `/api` on hosted domains unless an API origin is configured. Both implementations share TypeScript signatures and `ApiError` so the workspace components use their existing success and error paths.
+
+| API area | Browser simulation |
+| --- | --- |
+| Session and organisations | Select a synthetic identity with one Banksia Café membership. Credential and organisation creation operations return an explicit unsupported error. |
+| Team | Read synthetic members and pending invitations. Revoke the sample invitation locally. Invitation creation and redemption return an unsupported error. |
+| Availability | Read and save a recurring template per profile. Manager reads return team templates. |
+| Rosters and personal schedules | Read weeks and roster details, create drafts, preview availability, edit assignments and publish. Read published personal shifts and scoped history. Published amendments advance the roster revision. |
+| Time off | Submit or withdraw personal requests. Managers filter eligible requests and decide, subject to existing simulated assignments. |
+| Cover and swaps | Create, consent to, decline and withdraw proposals. Managers review consented requests and can approve eligible assignment changes. An approval updates assignments and history together. |
+
+The adapter uses a versioned local storage record. Mutations operate on a copy and write it only after validation succeeds, which lets an unsuccessful swap leave both assignments unchanged. The fixture uses Adelaide-local weeks and keeps the original dates on refresh. Reset regenerates the original sample for the current week. Browser storage is origin-scoped and is editable by the browser owner. The simulated permissions and scheduling checks support the demonstration. The FastAPI application remains the authority for real accounts, permissions, scheduling and database transactions.
+
 ## Main relationships
 
 | Data | Relationship and purpose |

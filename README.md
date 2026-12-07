@@ -8,6 +8,45 @@ Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaid
 
 [![CI status on main](https://github.com/doyosogo/rostaroo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/doyosogo/rostaroo/actions/workflows/ci.yml)
 
+## Interactive frontend demo
+
+The complete Rostaroo application uses React, FastAPI and PostgreSQL with server-side authentication. The optional portfolio demo runs the same React workspaces with a browser-local simulation of the API. Choose **Explore Manager Demo** or **Explore Employee Demo** to open Banksia Café. No account, API server or database is required.
+
+Switch between profiles to follow an availability update, time-off request or shift change through both workspaces. Employee mode includes three fictional profiles so you can try colleague consent. Changes and the selected profile persist in this browser and origin. **Reset Demo** restores the sample data for the current Adelaide week. Use fictional details in free-text fields. The demo supports selected scheduling rules and sample invitation revocation. New invitations, account registration and organisation setup are unavailable.
+
+Run the demo locally using the frontend dependencies from [Local setup](#local-setup).
+
+```sh
+cd frontend
+VITE_DEMO_MODE=true npm run dev -- --port 5186
+```
+
+Open `http://127.0.0.1:5186`. To preview a production demo build on a free local port, run the following from `frontend`.
+
+```sh
+demo_build=$(mktemp -d)
+VITE_DEMO_MODE=true npm run build -- --outDir "$demo_build"
+python3 -m http.server 5187 --bind 127.0.0.1 --directory "$demo_build"
+```
+
+Open `http://127.0.0.1:5187`. Stop the preview with Ctrl+C when finished. Omit `VITE_DEMO_MODE` or set it to `false` for the normal FastAPI-connected application. Vite reads the flag when it starts or builds, so rebuild after changing it.
+
+### Manual Vercel deployment
+
+After review and approval, import this GitHub repository in your existing Vercel account and use a free Hobby project with these settings.
+
+| Setting | Value |
+| --- | --- |
+| Project name | `rostaroo` |
+| Framework preset | Vite |
+| Root directory | `frontend` |
+| Install command | Vercel default |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+| Environment variable | `VITE_DEMO_MODE=true` for Production and any Preview deployments intended to run the demo |
+
+Workspace navigation uses React state at the root URL. The frontend needs no Vercel rewrites, API routes, backend environment variables or database integration. Keep any previous multi-service Vercel configuration out of the Git revision imported for this deployment. Verify both demo entry actions and browser-local persistence after deploying.
+
 ## Product preview
 
 ![Manager dashboard for Banksia Café with a published roster and requests awaiting review](docs/screenshots/premium/desktop/manager-dashboard.webp)

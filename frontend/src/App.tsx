@@ -5,7 +5,8 @@ import {
   PublicHeader,
 } from './PublicPages'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, ApiError } from './api'
+import { api, ApiError, demoMode } from './api'
+import DemoApp from './demo/DemoApp'
 import { JoinOrganisation, OrganisationDashboard } from './Team'
 import type { Organisation } from './api'
 import { AuthForm, errorMessage, linkClass, OrganisationForm } from './Forms'
@@ -20,7 +21,7 @@ type Session =
       organisations: Organisation[]
     }
 
-export default function App() {
+function FullStackApp() {
   const [session, setSession] = useState<Session>({ status: 'loading' })
   const [page, setPage] = useState<'welcome' | 'register' | 'login'>('welcome')
   const [attempt, setAttempt] = useState(0)
@@ -282,3 +283,5 @@ export default function App() {
     </div>
   )
 }
+
+export default demoMode ? DemoApp : FullStackApp
