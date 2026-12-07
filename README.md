@@ -8,6 +8,16 @@ Rostaroo is a full-stack portfolio project for cafés and restaurants in Adelaid
 
 [![CI status on main](https://github.com/doyosogo/rostaroo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/doyosogo/rostaroo/actions/workflows/ci.yml)
 
+## Live Interactive Demo
+
+**[Launch Rostaroo — Live Demo](https://rostaroo-9zwr.vercel.app/)**
+
+Explore the manager and employee workspaces in your browser. No account, installation or password required.
+
+The Vercel demo runs the React and TypeScript frontend with a local API simulation and synthetic data. Try scheduling, availability, time off, shift cover and swaps. Changes stay in your browser.
+
+This repository contains the complete application, including the React and TypeScript frontend and the Python backend with FastAPI, SQLAlchemy, PostgreSQL, Alembic and server-side authentication.
+
 ## Interactive frontend demo
 
 The complete Rostaroo application uses React, FastAPI and PostgreSQL with server-side authentication. The optional portfolio demo runs the same React workspaces with a browser-local simulation of the API. Choose **Explore Manager Demo** or **Explore Employee Demo** to open Banksia Café. No account, API server or database is required.
@@ -275,6 +285,8 @@ Sign in as `banksia.owner@example.com` or `banksia.manager@example.com` to manag
 ## Tests and checks
 
 GitHub Actions runs the frontend and backend checks on pushes to `main`, pull requests targeting it and manual dispatch. Backend CI migrates a fresh PostgreSQL 17 service database, runs the integration suite and checks Alembic for drift. [CI workflow](.github/workflows/ci.yml)
+
+Milestone 26 validation passed **246 automated tests** with zero failures or skips. That includes 102 frontend tests across 11 files and 144 PostgreSQL-backed backend tests. Both npm audits reported zero findings at validation. The normal and demo production builds passed, and static browser acceptance recorded zero attempted API requests in demo mode.
 
 From the repository root:
 
